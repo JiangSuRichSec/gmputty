@@ -198,6 +198,28 @@ const ssh2_macalg ssh_hmac_sha256 = {
     .extra = &ssh_hmac_sha256_extra,
 };
 
+/*
+ * HMAC-SM3, the MAC of the Chinese national ("GM") algorithm suite.
+ * Its protocol identifier "hmac-sm3" is defined by the OpenSSH SMx
+ * extension used on openEuler; no encrypt-then-MAC variant of it is
+ * defined, so etm_name is NULL.
+ */
+static const struct hmac_extra ssh_hmac_sm3_extra = { &ssh_sm3, "" };
+const ssh2_macalg ssh_hmac_sm3 = {
+    .new = hmac_new,
+    .free = hmac_free,
+    .setkey = hmac_key,
+    .start = hmac_start,
+    .genresult = hmac_genresult,
+    .next_message = nullmac_next_message,
+    .text_name = hmac_text_name,
+    .name = "hmac-sm3",
+    .etm_name = NULL,
+    .len = 32,
+    .keylen = 32,
+    .extra = &ssh_hmac_sm3_extra,
+};
+
 static const struct hmac_extra ssh_hmac_md5_extra = { &ssh_md5, "" };
 const ssh2_macalg ssh_hmac_md5 = {
     .new = hmac_new,

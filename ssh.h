@@ -543,6 +543,27 @@ struct eddsa_key {
 WeierstrassPoint *ecdsa_public(mp_int *private_key, const ssh_keyalg *alg);
 EdwardsPoint *eddsa_public(mp_int *private_key, const ssh_keyalg *alg);
 
+/*
+ * SM2 (the Chinese national elliptic curve public key algorithm). The
+ * curve and key structure are shared with ECDSA; these functions live
+ * in ecc-sm2.c, which also defines the "sm2" key type and the
+ * "sm2-sm3" key exchange.
+ */
+const struct ec_curve *sm2_curve(void);
+WeierstrassPoint *sm2_public(mp_int *private_key);
+/* A private exponent chosen uniformly from the valid range [1, n-2]. */
+mp_int *sm2_generate_private_exponent(const struct ec_curve *curve);
+
+/*
+ * The SM2 key agreement used by the "sm2-sm3" key exchange: given our
+ * own private key and the peer's encoded public point (65 bytes,
+ * 0x04 || x || y), return the 32-byte shared secret, or NULL if the
+ * peer's point is invalid. 'server' selects the order of the two Z
+ * values hashed into the key derivation, so that the two sides agree.
+ */
+strbuf *sm2_kap_shared_key(mp_int *own_private_key, ptrlen peer_public_point,
+                           bool server);
+
 typedef enum KeyComponentType {
     KCT_TEXT, KCT_BINARY, KCT_MPINT
 } KeyComponentType;
@@ -1196,6 +1217,7 @@ extern const ssh_cipheralg ssh_blowfish_ssh2_ctr;
 extern const ssh_cipheralg ssh_blowfish_ssh2;
 extern const ssh_cipheralg ssh_arcfour256_ssh2;
 extern const ssh_cipheralg ssh_arcfour128_ssh2;
+extern const ssh_cipheralg ssh_sm4_ctr;
 extern const ssh_cipheralg ssh2_chacha20_poly1305;
 extern const ssh2_ciphers ssh2_3des;
 extern const ssh2_ciphers ssh2_des;
@@ -1204,6 +1226,7 @@ extern const ssh2_ciphers ssh2_blowfish;
 extern const ssh2_ciphers ssh2_arcfour;
 extern const ssh2_ciphers ssh2_ccp;
 extern const ssh2_ciphers ssh2_aesgcm;
+extern const ssh2_ciphers ssh2_sm4;
 extern const ssh_hashalg ssh_md5;
 extern const ssh_hashalg ssh_sha1;
 extern const ssh_hashalg ssh_sha1_ni;
@@ -1226,6 +1249,7 @@ extern const ssh_hashalg ssh_sha3_512;
 extern const ssh_hashalg ssh_shake256_32bytes;
 extern const ssh_hashalg ssh_shake256_114bytes;
 extern const ssh_hashalg ssh_blake2b;
+extern const ssh_hashalg ssh_sm3;
 extern const ssh_kexes ssh_diffiehellman_group1;
 extern const ssh_kexes ssh_diffiehellman_group14;
 extern const ssh_kexes ssh_diffiehellman_group15;
@@ -1249,7 +1273,9 @@ extern const ssh_kex ssh_ec_kex_curve448;
 extern const ssh_kex ssh_ec_kex_nistp256;
 extern const ssh_kex ssh_ec_kex_nistp384;
 extern const ssh_kex ssh_ec_kex_nistp521;
+extern const ssh_kex ssh_kex_sm2_sm3;
 extern const ssh_kexes ssh_ecdh_kex;
+extern const ssh_kexes ssh_sm2_kex;
 extern const ssh_kexes ssh_ntru_hybrid_kex;
 extern const pq_kemalg ssh_ntru;
 extern const ssh_kexes ssh_mlkem_curve25519_hybrid_kex;
@@ -1266,6 +1292,7 @@ extern const ssh_keyalg ssh_ecdsa_ed448;
 extern const ssh_keyalg ssh_ecdsa_nistp256;
 extern const ssh_keyalg ssh_ecdsa_nistp384;
 extern const ssh_keyalg ssh_ecdsa_nistp521;
+extern const ssh_keyalg ssh_sm2;
 extern const ssh_keyalg opensshcert_ssh_dsa;
 extern const ssh_keyalg opensshcert_ssh_rsa;
 extern const ssh_keyalg opensshcert_ssh_rsa_sha256;
@@ -1280,6 +1307,7 @@ extern const ssh2_macalg ssh_hmac_sha1_buggy;
 extern const ssh2_macalg ssh_hmac_sha1_96;
 extern const ssh2_macalg ssh_hmac_sha1_96_buggy;
 extern const ssh2_macalg ssh_hmac_sha256;
+extern const ssh2_macalg ssh_hmac_sm3;
 extern const ssh2_macalg ssh_hmac_sha384;
 extern const ssh2_macalg ssh_hmac_sha512;
 extern const ssh2_macalg ssh2_poly1305;

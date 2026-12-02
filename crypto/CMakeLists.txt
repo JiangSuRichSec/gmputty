@@ -44,6 +44,8 @@ add_sources_from_current_dir(crypto
   sha1-common.c
   sha1-select.c
   sha1-sw.c
+  sm3.c
+  sm4.c
   xdmauth.c)
 
 include(CheckCSourceCompiles)
