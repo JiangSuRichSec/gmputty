@@ -1,0 +1,64 @@
+# GitLab CI for this PuTTY fork (GM / ShangMi algorithms branch).
+#
+# Written for a shell-executor runner: no container image, everything runs
+# with the tools installed on the runner host. Needed: cmake, a C compiler
+# (gcc or clang), GNU make, python3. The optional MinGW job additionally
+# needs x86_64-w64-mingw32-gcc and is allowed to fail.
+
+stages:
+  - build
+  - test
+
+variables:
+  BUILD_DIR: "$CI_PROJECT_DIR/build-ci"
+
+build:linux:
+  stage: build
+  script:
+    - |
+      for tool in cmake cc python3; do
+          command -v "$tool" >/dev/null 2>&1 || {
+              echo "ERROR: '$tool' is not installed on this runner"; exit 1; }
+      done
+    - cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug -DPUTTY_GTK_VERSION=NONE
+    - cmake --build "$BUILD_DIR" -j"$(nproc)"
+  artifacts:
+    paths:
+      - build-ci/testcrypt
+      - build-ci/test_conf
+      - build-ci/test_bpp
+      - build-ci/test_tree234
+      - build-ci/test_decode_utf8
+      - build-ci/test_wildcard
+      - build-ci/test_cert_expr
+    expire_in: 1 week
+
+# The crypto test suite, including the SM2/SM3/SM4 tests.
+test:cryptsuite:
+  stage: test
+  needs: [build:linux]
+  script:
+    - PUTTY_TESTCRYPT="$BUILD_DIR/testcrypt" python3 test/cryptsuite.py
+
+test:c-programs:
+  stage: test
+  needs: [build:linux]
+  script:
+    - ./build-ci/test_conf
+    - ./build-ci/test_bpp
+    - ./build-ci/test_tree234
+    - ./build-ci/test_decode_utf8
+    - ./build-ci/test_wildcard
+    - ./build-ci/test_cert_expr
+
+# Cross-compile the Windows programs, to check windows/puttygen.c and the
+# rest of the Windows-specific code still compiles with -DSTRICT=ON.
+build:mingw:
+  stage: build
+  allow_failure: true
+  script:
+    - |
+      command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1 || {
+          echo "MinGW-w64 cross compiler not installed; skipping"; exit 1; }
+    - cmake -S . -B "$BUILD_DIR-mingw" -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-mingw.cmake -DSTRICT=ON
+    - cmake --build "$BUILD_DIR-mingw" -j"$(nproc)"
