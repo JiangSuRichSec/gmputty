@@ -1314,6 +1314,20 @@ ssh_key *ecdsa_generate_wrapper(int bits)
     return &ek->sshk;
 }
 
+ssh_key *sm2_generate_wrapper(int bits)
+{
+    if (bits != 256)
+        return NULL;               /* SM2 only has one curve */
+    struct ecdsa_key *ek = snew(struct ecdsa_key);
+    sm2_generate(ek);
+    return &ek->sshk;
+}
+
+strbuf *sm2_kap_wrapper(mp_int *own_priv, ptrlen peer_point, bool server)
+{
+    return sm2_kap_shared_key(own_priv, peer_point, server);
+}
+
 ssh_key *eddsa_generate_wrapper(int bits)
 {
     struct eddsa_key *ek = snew(struct eddsa_key);

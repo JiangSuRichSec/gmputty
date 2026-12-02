@@ -3560,6 +3560,458 @@ LzN/Ly+uECsga2hoc+P/ZHMULMZkCfrOyWdeXz7BR/acLZJoT579
                 self.assertEqual(
                     mlkem_decaps(params, bytes(dk_bytes), c), fail)
 
+    def testSM2(self):
+        # SM2 signatures (GB/T 32918.2-2016). All vectors use the user ID
+        # "1234567812345678" that openEuler's OpenSSH passes, and nonces
+        # chosen deterministically in the manner of RFC 6979.
+        #
+        # Each vector gives a private exponent, its public point, a
+        # message, the signature our own signing code is expected to
+        # produce (exactly, which also pins down the nonce generation),
+        # and a signature over the same message that was made somewhere
+        # else. Both must verify, and tampered ones must not.
+        #
+        # The first vector is the worked example from the standard, whose
+        # other signature is the standard's own. In the others, the
+        # expected signature comes from an independent Python reference
+        # implementation, and the other signature was made by OpenSSL
+        # ('openssl pkeyutl -sign -rawin -pkeyopt distid:1234567812345678').
+
+        def keypair(privhex, pubhex):
+            pubblob = ssh_string(b"sm2") + ssh_string(b"sm2") + \
+                ssh_string(unhex(pubhex))
+            pubkey = ssh_key_new_pub('sm2', pubblob)
+            self.assertIsNotNone(pubkey)
+            privkey = ssh_key_new_priv('sm2', pubblob,
+                                       ssh2_mpint(int(privhex, 16)))
+            self.assertIsNotNone(privkey)
+            return pubblob, pubkey, privkey
+
+        def sigblob(der):
+            return ssh_string(b"sm2") + ssh_string(der)
+
+        vectors = [
+            # (GB/T 32918.2-2016 worked example)
+            ('3945208f7b2144b13f36e38ac6d39f95889393692860b51a42fb81ef4df7c5b8',
+             '0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020'
+             'ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13',
+             b'message digest',
+             '3044022024858ee71d63e687feefe41f5af80a59f0791eb1dabc2bbe71daf0e5'
+             '7f06c36702203d15550de52785a435004c937256ac715c0e04176ac57062c672'
+             '2fa692f7a491',
+             '3046022100f5a03b0648d2c4630eeac513e1bb81a15944da3827d5b74143ac7e'
+             'aceee720b3022100b1b6aa29df212fd8763182bc0d421ca1bb9038fd1f7f42d4'
+             '840b69c485bbc1aa'),
+            ('3945208f7b2144b13f36e38ac6d39f95889393692860b51a42fb81ef4df7c5b8',
+             '0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020'
+             'ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13',
+             b'',
+             '3046022100d34655e6fc9d413a6aeca2c0600dbda01c696b261f28cf15cad43a'
+             'dcb7503d5c0221008d08f294f67f22c1e4f4f8f4696a5692d641f12d32f6bff2'
+             '37c07681bcc6ce22',
+             '304402206d1e14dd407c2fa2fd48bfc03066d0915253f63430c638ecc7bf927f'
+             '1d24db4202205f63465cc56314c90fe3eb9e3e0f37bf00d56038bf29af351369'
+             'beec0ef69fec'),
+            ('3945208f7b2144b13f36e38ac6d39f95889393692860b51a42fb81ef4df7c5b8',
+             '0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020'
+             'ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13',
+             b'abc',
+             '3046022100a2947ba7e1a07f0d71d9f0dca0bcc64611bde5cf1fbbb81c7c3987'
+             'c8aa156475022100d3d032501c06e009a04d8d4ed5bf10b1b6d36ddb62886fe8'
+             'a409e35fdc4d1a22',
+             '3046022100d23eecbddbb6971a312d52b416ff1e36ac6b8f88e73e9eca58d68d'
+             'b20dbabf3a022100d5267d91526766c57db8973bb9a5783daf1327b927981bc5'
+             '0b10d402abb91dbc'),
+            ('3945208f7b2144b13f36e38ac6d39f95889393692860b51a42fb81ef4df7c5b8',
+             '0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020'
+             'ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13',
+             b'hello openeuler',
+             '3045022031c6f58393f31cdf480489bbc88f755897f772cdd62f1e2dc78721c9'
+             'd32e4d760221009514355f4efe90ec741e62bf7870186a24689f1a4c0ba4d74c'
+             '4acb6faf613d19',
+             '3046022100f783c31d3d7a812b20134b78c526c2bb233fce1ef89fa5a88489d3'
+             'b4776c755a022100f01b77bd68bf9acb85946faeea56c4197562fa6ba2364eee'
+             '792a4be01708610b'),
+            ('3945208f7b2144b13f36e38ac6d39f95889393692860b51a42fb81ef4df7c5b8',
+             '0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020'
+             'ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13',
+             unhex('f14aae6a0e050b74e4b7b9a5b2ef1a60ceccbbca39b132ae3e8bf88d3a946c6d'
+                    '8687f3266fd2b626419d8b67dcf1d8d7c0fe72d4919d9bd05efbd37070cfb41a'),
+             '3045022100fc9fe8e47c54357f0d4347cf4bfbd6fccd5a7b8cc1dbc98f4e41ba'
+             'ff6451ebdd02202156b561abe1579581ea39bd282b93af42672886bba826895b'
+             '2c98cbcb4d9b34',
+             '304502207b09654eabed4fc1324b1b70d5b2c86a7fbe964d5b30870eea2d5bd7'
+             'a6b23f57022100da505a7d9aa23a0bbef456afb277bd236dc00d3275f8b57370'
+             '83bbb461a4c4b0'),
+            ('3945208f7b2144b13f36e38ac6d39f95889393692860b51a42fb81ef4df7c5b8',
+             '0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020'
+             'ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13',
+             unhex('0000000000000000000000000000000000000000000000000000000000000000'
+                    '0000000000000000000000000000000000000000000000000000000000000000'
+                    '0000000000000000000000000000000000000000000000000000000000000000'
+                    '00000000'),
+             '3045022100ccc51f38bcf0b6ca39e1fbb096ca1385b78b2eff1f088a3077982b'
+             '736fd6300002206e0e9122e43e3b12f3a841164b801b7f2013ed776e82f28488'
+             'b356377066ef56',
+             '304402203e120b181eb52e73f63cdf572d549dd694f8fde48f60fff98bea2c18'
+             'bc4efe9802201376ce50878be9f8deadf047a6ded2de468fe4594562cd096860'
+             '25c5b824b9fc'),
+            ('0000000000000000000000000000000000000000000000000000000000000001',
+             '0432c4ae2c1f1981195f9904466a39c9948fe30bbff2660be1715a4589334c74c7'
+             'bc3736a2f4f6779c59bdcee36b692153d0a9877cc62a474002df32e52139f0a0',
+             b'message digest',
+             '304502206f53280227a1defc73a829cef5520c12218109b2b6de906f02c4de34'
+             '83640f2f022100dc8cdb4b29a50a8ba14b9bcb703356490b2ff619bbfcd64689'
+             '4227e2f9f66883',
+             '304402202176882bb740d8cb168b323496aa2c405a43c8a84e2ffb2330b7a58b'
+             'd4dd0764022019a57cea2ce860bfe9a1319c5efcd6a19ec64da8512a846562a5'
+             'b4713f9d9d3f'),
+            ('0000000000000000000000000000000000000000000000000000000000000001',
+             '0432c4ae2c1f1981195f9904466a39c9948fe30bbff2660be1715a4589334c74c7'
+             'bc3736a2f4f6779c59bdcee36b692153d0a9877cc62a474002df32e52139f0a0',
+             b'',
+             '3046022100f96af03c6129dc9a9cc017fed2e7f73f43275f13872b151ee05046'
+             '2493712652022100a619ae2894fc9d43116f47954a299a92e813ec938ada6364'
+             '535e1188fde0b29d',
+             '30450221009e939d7018d88409f4c9a9a4d810fc95c02f206b188f5073ae4e93'
+             '091d2dc0150220332cd6a392cdaf1eba6fb2b6422e27655dd55fe9858969eaae'
+             '485bbc355ed73b'),
+            ('0000000000000000000000000000000000000000000000000000000000000002',
+             '0456cefd60d7c87c000d58ef57fa73ba4d9c0dfa08c08a7331495c2e1da3f2bd52'
+             '31b7e7e6cc8189f668535ce0f8eaf1bd6de84c182f6c8e716f780d3a970a23c3',
+             b'message digest',
+             '30440220621c8bf37e6a9b58c8243450e3ca49d2c9d81a82c6c0b65f3f4c00f0'
+             '41a048d102201ff48b0014290bc88e21ffd72eb5f4284de424d622ae63ab8cb1'
+             '16a540320d56',
+             '3046022100903f8626c4d2c74e3b4680ddfe7acd6292a07140cb00e619d46779'
+             '973c84da14022100a56ba4db9d878c909f3f9c38500302b59d00a9484e361f55'
+             'cd9e4e9c78f9fbc0'),
+            ('0000000000000000000000000000000000000000000000000000000000000002',
+             '0456cefd60d7c87c000d58ef57fa73ba4d9c0dfa08c08a7331495c2e1da3f2bd52'
+             '31b7e7e6cc8189f668535ce0f8eaf1bd6de84c182f6c8e716f780d3a970a23c3',
+             b'',
+             '3045022035e2cbd192950ff34c593aade995dd5c052187e27a6642fe697a5dae'
+             '598d7335022100b2d519ac0fe04d4577f188653ad522859e9dae0e37a1d43585'
+             '8db2ab5926f777',
+             '30460221009cef8877c5915654423c69475609816a9f10fe64105a695048d900'
+             '605df90008022100a7a99407b91deb452cbea1a9f3ac3f778b8fe319efe58b72'
+             'a303353d39713169'),
+            ('fffffffeffffffffffffffffffffffff7203df6b21c6052b53bbf40939d54121',
+             '0456cefd60d7c87c000d58ef57fa73ba4d9c0dfa08c08a7331495c2e1da3f2bd52'
+             'ce481818337e760997aca31f07150e429217b3e6d093718f9087f2c568f5dc3c',
+             b'message digest',
+             '304502204868cfa94b434c03b4684611446c2b8d3380979b9b871a03a4308bd8'
+             'b979e5ac022100c4ee73ba0812b225010b8be42faa5d450f6099f30a522fafac'
+             '5967b910cfb5a2',
+             '3045022100b8096fd69daf012638816fbfd904f7c304595f9d42faa4f4935e09'
+             'f3358ad63c0220588db2490ac606c3b3b95b2c8a267ae0a3b90fbace985fe58a'
+             '90be5217235bd6'),
+            ('fffffffeffffffffffffffffffffffff7203df6b21c6052b53bbf40939d54121',
+             '0456cefd60d7c87c000d58ef57fa73ba4d9c0dfa08c08a7331495c2e1da3f2bd52'
+             'ce481818337e760997aca31f07150e429217b3e6d093718f9087f2c568f5dc3c',
+             b'',
+             '304502206b03978516e0cbbd9cc4eb195ea8db93dd95aaeafb87f51d8b7db71a'
+             '149aff57022100afdeda7311859e6873b3aab34dd81116b8e667e5585c8069f3'
+             '2d901eebf5948a',
+             '30450220611ece2fa910227e628c736151024a231faa90fd56f0a3b57a8c4d2c'
+             'a55f9973022100b5fb7b6387a4c047a68d6f2278397ac3b405f195cbd0fd5eac'
+             '008dc1c8676ca8'),
+            ('0000000000000000000000000000000000000000000000000000000000010000',
+             '0439d99bbf92f69b5bb118be112c2b8c73b3541bd290bed320312d5ca67482d023'
+             'a9c3cd42271b243c2994db86931d37267f379746714872942b875a20cc7cbe33',
+             b'message digest',
+             '304502210087ab1649acc9af48f30926aa9b7ea0ae2427eb2f02b79510d91f63'
+             '8ac88e469e0220689f32cfe18745d652ba0c3710994580039c78b66ea5069eaa'
+             'bd5f9064372102',
+             '304502202ef5862317cd21aa4ea9fd85b01c92215d1ebc7b038926a3230565a8'
+             'fbba4f9d022100efe397ae4cba872eea905b3b22d0e8e4996f7a96b190078a73'
+             '561db9763e5493'),
+            ('0000000000000000000000000000000000000000000000000000000000010000',
+             '0439d99bbf92f69b5bb118be112c2b8c73b3541bd290bed320312d5ca67482d023'
+             'a9c3cd42271b243c2994db86931d37267f379746714872942b875a20cc7cbe33',
+             b'',
+             '304502207c08877f8dfd529d8db8a1714aea40a507e579fa9cdb224bbb318d5b'
+             'ed5d5c91022100f2d67e44bc2233faea0931f84f302f616ed70534e825b9066c'
+             '3624cd37310dae',
+             '30460221009eb6ab45a1c2cbfbff6467f5a7cdffd6e85ebd3c3fcf5d8848f877'
+             '9a4c45c789022100e49273b040a6a3108b2a395fa29de5b542712382900eee1f'
+             '2b4179fdfdca1686'),
+        ]
+
+        for privhex, pubhex, message, ours, theirs in vectors:
+            pubblob, pubkey, privkey = keypair(privhex, pubhex)
+            self.assertEqualBin(ssh_key_public_blob(privkey), pubblob)
+            self.assertEqual(ssh_key_public_bits('sm2', pubblob), 256)
+            sig = ssh_key_sign(privkey, message, 0)
+            self.assertEqualBin(sig, sigblob(unhex(ours)))
+            self.assertTrue(ssh_key_verify(pubkey, sig, message))
+            self.assertTrue(ssh_key_verify(privkey, sig, message))
+            self.assertTrue(ssh_key_verify(pubkey, sigblob(unhex(theirs)), message))
+            self.assertFalse(ssh_key_verify(pubkey, sig[:-1], message))
+            self.assertFalse(ssh_key_verify(
+                pubkey, ssh_string(b"ecdsa-sha2-nistp256") + sig[4:], message))
+            for other in [message + b"x", message[:-1], message[::-1]]:
+                # (an empty message truncated, or a palindromic one
+                # reversed, would come out unchanged)
+                if other != message:
+                    self.assertFalse(ssh_key_verify(pubkey, sig, other))
+
+        # A signature under one key must not verify under another.
+        message = b"message digest"
+        _, pubkey, _ = keypair(vectors[0][0], vectors[0][1])
+        other_vector = next(v for v in vectors[1:]
+                            if v[0] != vectors[0][0] and v[2] == message)
+        _, other, _ = keypair(other_vector[0], other_vector[1])
+        self.assertFalse(ssh_key_verify(
+            other, sigblob(unhex(vectors[0][3])), message))
+        self.assertFalse(ssh_key_verify(
+            pubkey, sigblob(unhex(other_vector[3])), message))
+
+        # Malformed signature values must be rejected: r or s out of
+        # range, r + s == n (which would make the verification invert 0),
+        # and non-minimal or otherwise invalid DER.
+        n = 0xFFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFF7203DF6B21C6052B53BBF40939D54123
+        r, s = 111099750805728136861416037074098249026858830924797964064295307312623096635571, 80382114790762877778608933350553224114401529354669180386016501264372110967210
+        message = vectors[0][2]
+
+        def der_int(x):
+            b = x.to_bytes(max(1, (x.bit_length() + 7) // 8), "big")
+            if b[0] & 0x80:
+                b = b"\x00" + b
+            return b"\x02" + bytes([len(b)]) + b
+
+        def der_sig(ri, si):
+            body = der_int(ri) + der_int(si)
+            return b"\x30" + bytes([len(body)]) + body
+
+        body = der_int(r) + der_int(s)
+        self.assertEqualBin(der_sig(r, s), unhex(vectors[0][4]))
+        for bad in [der_sig(0, s), der_sig(r, 0), der_sig(n, s), der_sig(r, n),
+                    der_sig(r, (n - r) % n), der_sig(n + 1, s), der_sig(r, n + 1),
+                    # long-form length where short form would do
+                    b"\x30\x81" + bytes([len(body)]) + body,
+                    # a redundant leading zero in an INTEGER
+                    b"\x30" + bytes([len(body) + 1]) + b"\x02\x22\x00" + der_int(r)[3:] + der_int(s),
+                    # a negative INTEGER (high bit set, no leading zero)
+                    b"\x30" + bytes([len(body) - 1]) + b"\x02\x20" + der_int(r)[3:] + der_int(s),
+                    # a SEQUENCE length that does not match its contents
+                    b"\x30" + bytes([len(body) + 1]) + body,
+                    b"\x30" + bytes([len(body) - 1]) + body,
+                    b"", b"\x30", b"\x00" + der_sig(r, s),
+                    # INTEGERs that are not even 32 bytes long
+                    b"\x30\x06\x02\x01\x01\x02\x01\x01"]:
+            self.assertFalse(ssh_key_verify(pubkey, sigblob(bad), message))
+
+        # Public keys that are not a valid SM2 point are rejected.
+        pubblob, pubkey, privkey = keypair(vectors[0][0], vectors[0][1])
+        point = unhex(vectors[0][1])
+        d = int(vectors[0][0], 16)
+
+        def pubblob_of(point, curve=b"sm2"):
+            return ssh_string(b"sm2") + ssh_string(curve) + ssh_string(point)
+
+        self.assertEqualBin(pubblob, pubblob_of(point))
+        for bad in [point[:-1] + bytes([point[-1] ^ 1]),  # off the curve
+                    b"\x02" + point[1:], b"\x03" + point[1:],  # compressed
+                    point + b"\x00", point[:-1], point[:64], b"",
+                    b"\x04" + bytes(64)]:
+            self.assertIsNone(ssh_key_new_pub('sm2', pubblob_of(bad)))
+        self.assertIsNone(ssh_key_new_pub('sm2', pubblob + b"\x00"))
+        self.assertIsNone(ssh_key_new_pub('sm2', pubblob[:-1]))
+        self.assertIsNone(ssh_key_new_pub('sm2', pubblob_of(point, b"nistp256")))
+
+        # Private exponents must lie in [1, n-2]: n-1 would make (1 + d)
+        # non-invertible when signing.
+        for bad in [0, n, n - 1, n + 1, 2 * n]:
+            self.assertIsNone(ssh_key_new_priv('sm2', pubblob, ssh2_mpint(bad)))
+        self.assertIsNotNone(ssh_key_new_priv('sm2', pubblob, ssh2_mpint(1)))
+
+        # Private and OpenSSH-format blobs.
+        self.assertEqualBin(ssh_key_private_blob(privkey), ssh2_mpint(d))
+        openssh = ssh_string(b"sm2") + ssh_string(point) + ssh2_mpint(d)
+        self.assertEqualBin(ssh_key_openssh_blob(privkey), openssh)
+        imported = ssh_key_new_priv_openssh('sm2', openssh)
+        self.assertIsNotNone(imported)
+        self.assertEqualBin(ssh_key_public_blob(imported), pubblob)
+        self.assertEqualBin(ssh_key_openssh_blob(imported), openssh)
+        for bad in [b"", ssh_string(b"nistp256") + openssh[4:],
+                    openssh[:-1],
+                    ssh_string(b"sm2") + ssh_string(point) + ssh2_mpint(n - 1),
+                    ssh_string(b"sm2") + ssh_string(point) + ssh2_mpint(0),
+                    ssh_string(b"sm2") + ssh_string(b"\x04" + bytes(64)) + ssh2_mpint(1)]:
+            self.assertIsNone(ssh_key_new_priv_openssh('sm2', bad))
+        x = int.from_bytes(point[1:33], "big")
+        y = int.from_bytes(point[33:], "big")
+        self.assertEqual(ssh_key_cache_str(privkey), b"sm2,0x%x,0x%x" % (x, y))
+
+        # Key generation.
+        message = b"message digest"
+        with random_prng(b"sm2 key generation"):
+            key = sm2_generate(256)
+            other = sm2_generate(256)
+        self.assertIsNotNone(key)
+        blob = ssh_key_public_blob(key)
+        self.assertEqual(len(blob), 4 + 3 + 4 + 3 + 4 + 65)
+        self.assertNotEqual(blob, ssh_key_public_blob(other))
+        self.assertIsNotNone(ssh_key_new_pub('sm2', blob))
+        reloaded = ssh_key_new_priv('sm2', blob, ssh_key_private_blob(key))
+        self.assertIsNotNone(reloaded)
+        self.assertEqualBin(ssh_key_public_blob(reloaded), blob)
+        self.assertTrue(ssh_key_verify(
+            ssh_key_new_pub('sm2', blob), ssh_key_sign(key, message, 0), message))
+
+    def testSM2Kex(self):
+        # The SM2 key agreement behind the "sm2-sm3" key exchange. The
+        # shared key is a hash of both coordinates of the agreed point
+        # and of the two Z values, in an order that depends on which side
+        # is the server, so each vector gives the result both ways round.
+        #
+        # Each vector is (own private exponent, peer public point, result
+        # as client, result as server), naming the exponents and points
+        # from the tables above. The values come from an independent
+        # Python reference implementation; the format itself was also
+        # checked for interoperability against openEuler's OpenSSH.
+
+        exp = {
+            'gmt': '3945208f7b2144b13f36e38ac6d39f95889393692860b51a42fb81ef4df7c5b8',
+            '1': '0000000000000000000000000000000000000000000000000000000000000001',
+            '2': '0000000000000000000000000000000000000000000000000000000000000002',
+            'n_minus_2': 'fffffffeffffffffffffffffffffffff7203df6b21c6052b53bbf40939d54121',
+            '65536': '0000000000000000000000000000000000000000000000000000000000010000',
+            'b': 'a3556df0943064d7c4a1520719aa358959f4bc7536d45c28f7d6aa4b97c3d7bb',
+        }
+        pt = {
+            'gmt': '0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020'
+             'ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13',
+            '1': '0432c4ae2c1f1981195f9904466a39c9948fe30bbff2660be1715a4589334c74c7'
+             'bc3736a2f4f6779c59bdcee36b692153d0a9877cc62a474002df32e52139f0a0',
+            '2': '0456cefd60d7c87c000d58ef57fa73ba4d9c0dfa08c08a7331495c2e1da3f2bd52'
+             '31b7e7e6cc8189f668535ce0f8eaf1bd6de84c182f6c8e716f780d3a970a23c3',
+            'n_minus_2': '0456cefd60d7c87c000d58ef57fa73ba4d9c0dfa08c08a7331495c2e1da3f2bd52'
+             'ce481818337e760997aca31f07150e429217b3e6d093718f9087f2c568f5dc3c',
+            '65536': '0439d99bbf92f69b5bb118be112c2b8c73b3541bd290bed320312d5ca67482d023'
+             'a9c3cd42271b243c2994db86931d37267f379746714872942b875a20cc7cbe33',
+            'b': '04666b9688d7dbf3c7220a70cdeee4146d4aafb29e7b54af3e8b5526ca8c1129ed'
+             '0779fcf9a08eb4bb9384e8e66f45bdaf42fd6367c2b82b4679c11c2fd40c5190',
+        }
+        vectors = [
+            ('gmt', 'gmt', '027cab64dd9c33e18adb2f987e855a3350ec1da731737879c5d01416d85bc3ac', '027cab64dd9c33e18adb2f987e855a3350ec1da731737879c5d01416d85bc3ac'),
+            ('gmt', 'n_minus_2', '51b9cfb99dc5edc91f900b672af9d17881f9e008a101972f6a065e976670bc1c', 'c6882ce9cc1227c05794c4e08f5d7022a5abc9cdc52685af47b31984514b0e36'),
+            ('gmt', 'b', 'a8808347cd66039732fb6eef556ec32e75dbdb38e7f99d15a0e6ff44cc59f95b', '94e0fb5d61e915deb0bec41c0b73e602d1e9bf17972a1ba2eaf64241cbb43bca'),
+            ('1', 'gmt', '360a8c89cafd65b1197ac06e9c09be90da37d35876ca7d1cae82396360d0d13a', '3050a9c9a01a1ab71135ef48519aa7451fcba93f48f322621ba18a1149b51155'),
+            ('1', '1', 'f990205cc1c544f170fc2f9f0ecd6821127750aaca1dccdcea394ba7411a87ad', 'f990205cc1c544f170fc2f9f0ecd6821127750aaca1dccdcea394ba7411a87ad'),
+            ('1', '2', '41a59fc645a0db17e18c212b4543c1991ba2b2fbb49f7e850c7d9726688c4c1c', '107239bf944d38b9cb9d5681fe2e4ee5167ada81ba8d88238b79ebf6c2d66d3d'),
+            ('1', 'n_minus_2', 'a4317a2fea9ad083f65faa1817cd2067efc133a8e58f3efcdfc2e6a3078c44e1', 'c5c37540bf152364788bf367fb80e381ecacb9102c1328f47cc1f00aa2b67d12'),
+            ('1', '65536', '8508fad324f68bbfae7aa899fe04a4db275e553656d50a10e6dd4f0f12091fec', '1e61ead6422a5dc4075242c8bc8657dfb9f7b13b0074237f2e161d7387319592'),
+            ('1', 'b', '819b286035f2f7030658f2a8d6dc5c5174f487d79976d7ee7d9064cc981225df', 'd92703c84fecc4be82397be7d17920caf77bfa14c03eb9860ff4df2e7905170b'),
+            ('2', 'gmt', '52d32e2b3409c0c4d53c1e01df027443bdd636f651e3d50ffa7740e91eeedfbe', '5b2c4e63ed745b0268472aa5ad39f809ededfb86c669aad1a78bc2eec46fd804'),
+            ('2', '2', 'b251649caef6db9662a704bdff4435bf3862328486a3af78767d75d11b2cb8f2', 'b251649caef6db9662a704bdff4435bf3862328486a3af78767d75d11b2cb8f2'),
+            ('2', 'n_minus_2', '0a3494aec49b065e03b07f53d994cdc3667316cd84d495e4f632d19689217805', '49a8dd4a6ff2042a8d1f86c8a45cd6a337b7b0c18b405d7ddc7e516c16234a26'),
+            ('2', '65536', '2095414c1c53c7af6e686768489d1fe8b19f1cad0f77dfa90e139e800c8e4184', '3b901fbd5a1b370bbb1061ff93acb187d20c322e0b662c9baec986abc0bb25e5'),
+            ('2', 'b', 'c3b738068d24019575c953a9dc3881fa51006fc85ff1b1f58ff3518cf912eda1', '85ed384d04b5f1027e950c26eb7881a3cc8d549fd6ea5c1fa974f3ce0a93a14b'),
+            ('n_minus_2', 'n_minus_2', '043101b4ea0db2d1e0e0e9ee12160db8d6ef8e7c747a9d7040009a90c58681ca', '043101b4ea0db2d1e0e0e9ee12160db8d6ef8e7c747a9d7040009a90c58681ca'),
+            ('65536', 'gmt', 'ddd17f965d5a5c67ab37f17a0ec4f5687e7caaace83650ac1a4b169f31d01241', 'dc6daeaf8395c297958ee979e373d9a9e65d36dc2b29d050ccdbe7e60f15ac8a'),
+            ('65536', 'n_minus_2', 'a2049c7423eed46fa459fe2d2f9cb90bb8bd9f94dac04c32789bb306eb0aac93', '106adf3be6342433c4d8b774b206dbaa8f9d70887a5dbe249e0bca73a7253107'),
+            ('65536', '65536', '4e364c9676affc1ecf8d305219f3fae14134ae70188220573ae23d64cb2bd158', '4e364c9676affc1ecf8d305219f3fae14134ae70188220573ae23d64cb2bd158'),
+            ('65536', 'b', 'cdd00f6df4c943ec17f31234b8c678eb38e6677616a675aad28b1a86ab2455af', '55c4dcf252e46d6e55e8b4e96572a244a21148e591794e737da3bba56c0c4322'),
+            ('b', 'n_minus_2', '121f36a2a67c57d777a0ee60f3e27cf45b49f1d237c189107a26d2de62fcf9c6', '80f3010ea26ad9deadaf178fb6d196fbf7d8a695d6850f687ad9369bbc53162e'),
+            ('b', 'b', '90ede52e196313ab1c120d23f903c2dad073b594b293cf3194b790eadc346873', '90ede52e196313ab1c120d23f903c2dad073b594b293cf3194b790eadc346873'),
+        ]
+
+        for own, peer, client, server in vectors:
+            self.assertEqualBin(
+                sm2_kap(mp_from_hex(exp[own]), unhex(pt[peer]), False),
+                unhex(client))
+            self.assertEqualBin(
+                sm2_kap(mp_from_hex(exp[own]), unhex(pt[peer]), True),
+                unhex(server))
+
+        # Invalid peer points are rejected.
+        for bad in [b"\x04" + bytes(64), b"", b"\x04" + bytes(63),
+                    unhex(pt['1'])[:-1], unhex(pt['1'])[:-1] + b"\x01",
+                    b"\x02" + unhex(pt['1'])[1:],
+                    b"\x04" + bytes(32) + unhex(pt['1'])[33:]]:
+            self.assertIsNone(sm2_kap(mp_from_hex(exp['1']), bad, False))
+            self.assertIsNone(sm2_kap(mp_from_hex(exp['1']), bad, True))
+
+        # The ephemeral key pair of the key exchange draws its private
+        # exponent out of the random pool, so queued random data makes it
+        # predictable: mp_random_in_range(lo, hi) reduces 48 random bytes
+        # modulo (hi - lo) and adds lo.
+        def queued_exponent(d):
+            return unhex("%096x" % (int(exp[d], 16) - 1))
+
+        with queued_specific_random_data(queued_exponent('gmt')):
+            alice = ecdh_key_new('sm2_sm3', False)
+        with queued_specific_random_data(queued_exponent('2')):
+            bob = ecdh_key_new('sm2_sm3', True)
+        self.assertEqualBin(ecdh_key_getpublic(alice), unhex(pt['gmt']))
+        self.assertEqualBin(ecdh_key_getpublic(bob), unhex(pt['2']))
+        self.assertEqual(ecdh_key_getkey(alice, unhex(pt['2'])),
+                         ssh2_mpint(int('5b2c4e63ed745b0268472aa5ad39f809ededfb86c669aad1a78bc2eec46fd804', 16)))
+        self.assertEqual(ecdh_key_getkey(bob, unhex(pt['gmt'])),
+                         ssh2_mpint(int('5b2c4e63ed745b0268472aa5ad39f809ededfb86c669aad1a78bc2eec46fd804', 16)))
+        self.assertIsNone(ecdh_key_getkey(alice, b"\x04" + bytes(64)))
+        self.assertIsNone(ecdh_key_getkey(bob, b""))
+
+        # And with real randomness, both sides still agree.
+        with random_prng(b"sm2 kex"):
+            for _ in range(4):
+                alice = ecdh_key_new('sm2_sm3', False)
+                bob = ecdh_key_new('sm2_sm3', True)
+                akey = ecdh_key_getkey(alice, ecdh_key_getpublic(bob))
+                bkey = ecdh_key_getkey(bob, ecdh_key_getpublic(alice))
+                self.assertIsNotNone(akey)
+                self.assertEqual(akey, bkey)
+                for point in [ecdh_key_getpublic(alice), ecdh_key_getpublic(bob)]:
+                    self.assertEqual(len(point), 65)
+                    self.assertIsNotNone(ssh_key_new_pub(
+                        'sm2', ssh_string(b"sm2") + ssh_string(b"sm2") +
+                        ssh_string(point)))
+
+    def testSM4CTR(self):
+        # A thorough test of the counter-incrementing component of
+        # SM4-CTR, in the same spirit as the AES-SDCTR test above. There
+        # is no SM4-CBC to decrypt with, so instead we check that
+        # encrypting zero blocks from one IV gives the same bytes as the
+        # corresponding blocks of a longer encryption started from an
+        # earlier IV, for every IV whose increments involve carries; and
+        # that dividing the data up differently between calls makes no
+        # difference to the keystream.
+
+        key = b'\xab' * 16
+
+        def newcipher(ivInteger):
+            c = ssh_cipher_new("sm4_ctr")
+            ssh_cipher_setkey(c, key)
+            ssh_cipher_setiv(c, unhex("%032x" % ivInteger))
+            return c
+
+        mask = (1 << 128) - 1
+        for pieces in itertools.product(["00000000", "00000001", "ffffffff"],
+                                        repeat=4):
+            iv = int("".join(pieces), 16)
+            blocks = ssh_cipher_encrypt(newcipher(iv), b'\x00' * 48)
+            for k in range(3):
+                # The k-th block from IV is the first block from IV + k,
+                # including when that addition wraps round.
+                self.assertEqualBin(
+                    blocks[16 * k:16 * (k + 1)],
+                    ssh_cipher_encrypt(newcipher((iv + k) & mask),
+                                       b'\x00' * 16))
+
+        plaintext = bytes(bytearray(range(96)))
+        iv = 0x0123456789abcdef0123456789abcdef
+        expected = ssh_cipher_encrypt(newcipher(iv), plaintext)
+        for split in [(96,), (48, 48), (16, 16, 64), (32, 64), (80, 16)]:
+            c = newcipher(iv)
+            got = b""
+            pos = 0
+            for length in split:
+                got += ssh_cipher_encrypt(c, plaintext[pos:pos + length])
+                pos += length
+            self.assertEqualBin(got, expected)
+
     def testEd25519Overflow(self):
         test_key = ssh_key_new_priv('ed25519', b64('AAAAC3NzaC1lZDI1NTE5AAAAIMt0/CMBL+64GQ/r/JyGxo6oHs86i9bOHhMJYbDbxEJf'), b64('AAAAIB38jy02ZWYb4EXrJG9RIljEhqidrG5DdhZvMvoeOTZs'))
         test_string = b'hello, world'
@@ -4739,6 +5191,147 @@ class standard_test_vectors(MyTestBase):
                     dk=unhex('8445c336f3518b298163dcbb6357597983ca2e873dcb49610cf52f14dbcb947c1f3ee9266967276b0c576cf7c30ee6b93dea5118676cbee1b1d4794206fb369aba41167b4393855c84eba8f32373c05bae7631c802744aadb6c2de41250c494315230b52826c34587cb21b183b49b2a5ac04921ac6bfac1b24a4b37a93a4b168cce7591be6111f476260f2762959f5c1640118c2423772e2ad03dc7168a38c6dd39f5f7254264280c8bc10b914168070472fa880acb8601a8a0837f25fe194687cd68b7de2340f036dad891d38d1b0ce9c2633355cf57b50b896036fca260d2669f85bac79714fdafb41ef80b8c30264c31386ae60b05faa542a26b41eb85f67068f088034ff67aa2e815aab8bca6bf71f70ecc3cbcbc45ef701fcd542bd21c7b09568f369c669f396473844fba14957f51974d852b978014603a210c019036287008994f21255b25099ad82aa132438963b2c0a47cdf5f32ba46b76c7a6559f18bfd555b762e487b6ac992fe20e283ca0b3f6164496955995c3b28a57bbc29826f06fb38b253470af631bc46c3a8f9ce824321985dd01c05f69b824f916633b40654c75aaeb9385576ffde2990a6b0a3be829d6d84e34f1780589c79204c63c798f55d23187e461d48c21e5c047e535b19f458bba1345b9e41e0cb4a9c2d8c40b490a3babc553b3026b1672d28cbc8b498a3a99579a832feae74610f0b6250cc333e9493eb1621ed34aa4ab175f2ca231152509acb6ac86b20f6b39108439e5ec12d465a0fef35003e14277a21812146b2544716d6ab82d1b0726c27a98d589ebdacc4c54ba77b2498f217e14e34e66025a2a143a992520a61c0672cc9cced7c9450c683e90a3e4651db623a6db39ac26125b7fc1986d7b0493b8b72de7707dc20bbdd43713156af7d9430ef45399663c2202739168692dd657545b056d9c92385a7f414b34b90c7960d57b35ba7dde7b81fca0119d741b12780926018fe4c8030bf038e18b4fa33743d0d3c846417e9d5915c246315938b1e233614501d026959551258b233230d428b181b132f1d0b026067ba816999bc0cd6b547e548b63c9eaa091bac493dc598dbc2b0e146a2591c2a8c009dd5170aae027c541a1b5e66e45c65612984c46770493ec896ef25aa9305e9f06692cd0b2f06962e205bebe113a34ebb1a4830a9b3749641bb935007b23b24bfe576956254d7a35aa496ac446c67a7fec85a60057e8580617bcb3fad15c76440fed54cc789394fea24452cc6b0585b7eb0a88bba9500d9800e6241afeb523b55a96a535151d1049573206e59c7feb070966823634f77d5f1291755a243119621af8084ab7ac1e22a0568c6201417cbe3655d8a08dd5b513884c98d5a493fd49382ea41860f133ccd601e885966426a2b1f23d42d82e24582d99725192c21777467b1457b1dd429a0c41a5c3d704cea06278c59941b438c62727097809b4530dbe837ea396b6d31077fad3733053989a8442aac4255cb163b8ca2f27501ea967305695abd659aa02c83ee60bb574203e9937ae1c621c8ecb5cc1d21d556960b5b9161ea96fffebac72e1b8a6154fc4d88b56c04741f090cbb156a737c9e6a22ba8ac704bc304f8e17e5ea845fde59fbf788cce0b97c8761f89a242f3052583c6844a632031c964a6c4a85a128a28619ba1bb3d1bea4b49841fc847614a066841f52ed0eb8ae0b8b096e92b8195405815b231266f36b18c1a53333dab95d2a9a374b5478a4a41fb8759957c9ab22cae545ab544ba8dd05b83f3a613a2437adb073a9635cb4bbc965fb454cf27b298a40cd0da3b8f9ca99d8cb4286c5eb476416796070ba535aaa58cdb451cd6db5cbb0ca20f0c71de97c30da97ec7906d06b4b939396028c46ba0e7a865bc8308a3810f1212006339f7bc169b1666fdf475911bbc8aaab41755c9a8aabfa23c0e37f84fe46999e030494b9298ef9934e8a649c0a5cce2b22f31809afed23955d87881d99fc1d352896cac9055bea0d016ccba7805a3a50e221630379bd01135221cad5d9517c8cc42637b9fc0718e9a9bb4945c72d8d11d3d659d83a3c419509af5b470dd89b7f3accf5f35cfc322115fd66a5cd2875651326f9b3168913be5b9c87ae0b025ec7a2f4a072750946ac61170a7826d9704c5a23a1c0a2325146c3bc1858826c6b39279c2da7438a370ed8a0aa5169e3bec29ed88478732758d454143e227f8595883297842e6af133b17e4811b0f5713ac73b7e347423eb92822d2306fa14500a7207a0672672046544acc4ea9c16ed7421a069e0d737a98628519c6a29a424a868b46d9a0cc7c6c9ddd8b8bcbf422c8f48a73143d5abb66bc55499418430802bac544463cc7319d17998f29411365766d04c847f3129d9077b7d8339bfb96a6739c3f6b74a8f05f9138ab2fe37acb57634d1820b50176f5a0b6bc2940f1d5938f1936b5f95828b92eb72973c1590aeb7a552ceca10b00c303b7c75d402071a79e2c810af7c745e3336712492a42043f2903a37c6434cee20b1d159b057699ff9c1d3bd68029839a08f43e6c1c819913532f911dd370c7021488e11cb504cb9c70570fff35b4b4601191dc1ad9e6adc5fa9618798d7cc860c87a939e4ccf8533632268cf1a51aff0cb811c5545cb1656e65269477430699ccdea3800630b78cd5810334ccf02e013f3b80244e70acdb060bbe7a553b063456b2ea807473413165ce57dd563473cfbc90618ade1f0b888aa48e722bb2751858fe19687442a48e7ca0d2a29cd51bfd8f78c17b9660bfb54a470b2ae9a955c6ab8d6e5cc92ac8ed3c185daa8bc29f0578ebb812b97c9e5a848a6384de4e75a31470b53066a8d027ba44b21749c0492465f9072b28376c4e290b30c1863f9e5b79996083422bd8c272c10ecc6eb9a0a8225b31aa0a66e35b9c0b9a79582ba20a3c04cd29914f083a0158288ba4d6eb62d87264b912bca39732fbde536a377ad02b8c835d4a2f4e7b1ce115d0c860beaa7955a49ad689586a89a2b9f9b10d1595d2fc065ad018a7d56c614471f8e946fe8ab49e8226591119fcadb4f9a861631378736b6688b782d58e97e4572753a9664b6b8536812b25911aa76a242375433192738eee762f6b84315bb3436231e0a9b277ed28ae0050728346457e13405062db2804b8da60bb5c793d4cc0e101cba2d9182fd7124ff52bf4ca28292ac26d678088953971dba0b6fec2c9659353291c70c5b9245a0ca253304afd3c95102bea66875c6201680b4bda38687b648c28eb37478e3bc00ca8a3cc27204642b42b68fcbe7b21a366d0668a5029a7deef94cdd6a95d7ea8931673bf7112d4042107b1b8b9700c974f9c4e83a8facd89bfe0ca3cc4c2fce80a03d3576c222a792b72b1f070ab7f6b6f2b5ca2af5054afa70a896990159b45d1003e2a05648675e596016f1b71dd0f7bda7e2097fc73b3a143d12c726020ac34958ad7062b92b9abf3ca6be5ae29f57135e625a367971837e6363d1532094e022a23467cf932e1f89b5b0803c1ec99b585a78b5865096746f32258214ecb38065c97f455e155acc2dd005a9c76bed59cda73837d303504e6c976a606a2be7bbec5948b91a349e8936688cc0279754b743abc58666b19b6c3260051f19206bb962bb6633eb0048e32baacc5b020d02c86ca9770ad469db54a106ac73a35b8057422b3db202c5a5b4e3d535f0fc99326c4b8b7b16f1cb5af96803fa8c195fc0bceddaaf012a51728b76489082373c91e92c87acca795160782e3b0dd643544bb96abc2708d49b759cf057aa223bafd96a330baf39810fe8671b4343c297da1e1969c996216ab5106da668941b160d4477017136cbca5b5a8d44c4a8b1cf3ef79785e5aa25c3a1ad6c24fd140f79207de5a499f8a1534ffa804aa7b3889cbe25c0414704aa57897f17862364eca56258007248813912b836497f0359c2f7238a05d305a0ea152e72b44417a868134e91b3ca7931232fd4c25f8c2a492a339cdc0a138967211451f2562678fa14080a34436c42b07865ac036a81e97a7787a938025caf813450368bed0c94b1857604526405d27a1c1abc81b5b6ec13c71930a97d9232cf7021ef87a4d155328e62b583a83b4af21f9f5750f8575150424f63b899d71cad267c09e4467146e16e9b6c653f008c311375e2e006d4076a546b82f5314222f7c654317e79ec6035b73faf491757e61c828326d53044541c4d4537abd3ea1e67998c3382974ca78ae1b1960e4a9226b0219ab070f0d7aa66d76f9316adb80c54d6499771b471e8168d47bcaa08324ab6ba92c3a70275f24fa4dc10e251633fb98d162bb5537202c6a553ce7841c4d40b873b85ca03a0a1e1cfade6ba5180ab1323ccba9a3e9c53d37575ab1fd9e7316c6feecb0a14df6f2da56c2f56f55a89635cfcfda47927af1f0a47b2d4e4e61634b1b51d37a3a307a972420de1b7a481b83e583b6af16f63cb00c6'),
                     c=unhex('4f90106ff7c3dc4e47417f31ab56b1c5e426c1ecd5878aad2b705e75062da5fa6f4d18b704c941c6c6d941fd21191a69210bc39e24950d9f851b6de8ce30023dc7536439104d42245f3e04e6aa6763f8ac97adbd04cc69547bce0bf290ffb5d12946301174af1b0868c14d4293fa9dcc5b23f809b02cc78defe7f27935b9b681e531fc21ccb2af8ef6144d8498e63e0ee48af8d4cef7ac1f669ac740b06f79ddb58e794f2fc2ca832e05a0374c18a4f2cc78343eea064abc5f468f4dd11e0b6e8fa1d18a221d8241450c05eb9edf90d9d7f666ac82e7fd44af9328e0bc6004d5b114e80e9b980d18e081d771dfcb2acfd40142a2eb33234f75733eab7d8ee8a5a6f796681a4a8af85cce86971b821d4ad8371049e94e280b77b15d111a42aeadfc08d4f804bd78885443e81a393df7c8754c460915846e09a0596587460038f55d06ec21434a1c2df44d0c16706e8d2b83f0e7833976ef05bf1d9f0ddc9a37597e401b817c2bec8e02eb9df7591e239f25f8648e7f2f4f673093bd9cb703da32b353f58514c6ab55748b194e52f153d52f5f33fe95c5f9f65ea97ba721e8ddf333b64d233a867a12701e00c5d8a9b5ae344f3d847c27c079dcc9c3b40ec4604a9f041e7987e8b930c658b9a132de4e422c0e27553a2a0eab8c859eb0e5677e83272725c5c1652e61b9bbf5c9c59bc2357a4d1db9c607f34dc1ba074b84dfc69e4097a7ad2ba9a58000027296ad39fc1ce218a5eec7adfa8aa3b9100b0b603cfc83c152589e12e6bd9ee10c49131a701d315dfec38e018328916f9ffaa7305cfb66781707d2d1020eb782f9f003db4e46b87d693f62e8bde170141ff71f26ddf5310c00c9163655f5217dd2c8b0466ac89db55bd7fb3b0964bc9009e9686185117dcb50d6d0297753cf7f1217e819ee60e3f0faec4a5af0c2ea83ccde15cf045c6961de8ff6235c9d93ba4c89b7a82a7471fcfb0b8ead54d56e8a1de21b3933ac5b4a0689eef3598926e17bbb16aec61ec30a2ccc0e0323ec282887c108c3a4e83e3666493d8653d0e92443808c79d770bff48a49e65ae089fec790bba4c66354ef67a334c1ea5c6c5707b6928ebd1bdb6a940fa242c6ebd7f3e71272421c9082841a6cad2894bb8ac85f105d8bbc9e6f0a3df0d7c46f6e2f4cab904ed157afa85d4a852220a9636e1e8821643a9e4028d87a430432f09354b3973182385cf5abfc8f84982bee0bcbf5d18637399163a09eb45711e07c4458498c76979107cf91b3fc590ea4ad715d656d5e56dc32146580101c952e02ed7017960d54caaccc70607196980adbdaea420a52c0559ed23c9514f8ca7ab7f3baafd2fab58960a64128d5a50e9ad8db7d23a90ce64c1bc349d118d3603358377f84ff5a64457fa1cf41b27094bca72360bd429415b9ef9accb7a5d7b9e5f5fdca8fcfa4592e91d7e5120df7e3c6675af2211bb94d856a5d2285fbbb36984a1345590930b13232565d54812a9345324c232653190323cc67c840e478d09e6ddbcf999f7aa3b556f80332e67aca41ec0661088d7696bb64e9a98a0749faa9854d9b48754023bacaf3c8081a46157c6453bdc89341d3092f3b5337874ce5de559a56a2ffb7f401f6e28eecaf4fde5b60dea73d6b2182ef68e07a8297f3c959e17139b5dedc72c7a0e103aff866e89d1f62a1f6b97b61bc059bde5a2a06087ef783a441f23dd191c692d03c097ff9ee831f7715c6e508bf475e79a8353e84b06a9356045c8fd09fba35879069b9a3f478fbd051143c13d753bc45f3040e85985efd6b149efa9455a18e2894e6ea0be58f451ff1156f93cc7117b5d091e9dd50d41bfccd44f2c4eb7812aefd13c8b68d7f0103bb6ca38d233b6aadd01845b7e44d13c1cb1577d6c4354b063991344787f8c0be667a7440b98917ad64cc2ef2bc82efc3398b3b1b238540756ce9fc5edd26cc20e761d592a1a0530aa8befcfe8dadbac99a417ca0827f4983ff5be656669f2b5f985ff6b16c44bbea131d1fcc70fc53bf31ef225d1f5d41863b51b57ea65c6164f7531ae492efa64161b7daba3ef4586f3459be8a962367dc276597b98e91ff594efe8849bad4cf91b9e5f244cf03ca9615be128e96958533544a56e735994b92e4ef0d5fab54b78ec66641c7463f225d261c144f00a0270741d7a511994833635a8a9b670cbfbef239bf83327e247943b205da68db94e3f3'),
                     k_expected=unhex('7545cc458e0a274a83b13554224f0bd01d57cc4775ad12468d3fee5b08c93a6a'))
+
+    def testSM3(self):
+        # Test cases from GB/T 32905-2016, plus messages of awkward
+        # lengths around the block and padding boundaries. The values
+        # were generated with OpenSSL's SM3 and cross-checked against an
+        # independent Python implementation.
+
+        for hashname in get_implementations("sm3"):
+            for message, digest in [
+                    # GB/T 32905-2016 appendix A
+                    ("abc",
+                     "66C7F0F462EEEDD9D1F2D46BDC10E4E24167C4875CF2F7A2297DA02B8F4BA8E0"),
+                    ("abcdbcdecdefdefgefghfghighijhijk"
+                     "ijkljklmklmnlmnomnopnopq",
+                     "639B6CC5E64D9E37A390B192DF4FA1EA0720AB747FF692B9F38C4E66AD7B8C05"),
+                    # Lengths 55, 56 and 57 put the 0x80 padding byte at
+                    # the end of a block, or make it start a new one. The
+                    # rest sit just below, on, or just above a block
+                    # boundary, including the one just before the point
+                    # at which the length field no longer fits.
+                    ("a" * 55,
+                     "288337EEF51EEC62E7544D7270424C8DBE656254C99852870A73B2453A6A7FB1"),
+                    ("a" * 56,
+                     "BA00EBEDAAB54065A5FD4F9F56326016203166BCEE3EED44EA868D59D67AA3C8"),
+                    ("a" * 57,
+                     "698E3FCC7A0B1515656A61DB7E88805672285E83A4C24742DBADE0C4010F32C0"),
+                    ("a" * 63,
+                     "587308543551881EBD70D27AD358FF5DCDF24AC54822E2F7B7C3EDCE0985D21B"),
+                    ("a" * 64,
+                     "616EC433C359E7C2B19F360E2B8F2A1B6E9ED76B8DC1A7D207B31A5341C611E9"),
+                    ("a" * 65,
+                     "3D1D94AFA238EC3E2BBC20AD504702B24C16F2889C94973F2F8DA3526C44E4BC"),
+                    ("a" * 119,
+                     "53282A90724E9EB79B18D06B5B8F7F02D046E18B29247DCDB064A136D5C4459A"),
+                    ("a" * 120,
+                     "4C9F0FE9F36FFE0191AF73560C4AFB1B671BE02BA2D0E0C161B1E03488C2A45C"),
+                    ("a" * 121,
+                     "FE990A5A4E9F6063A7D9B7E6BA5178A31AED6F87B869CBE3F7DCA9CBCF901958"),
+                    (b"",
+                     "1AB21D8355CFA17F8E61194831E81A8F22BEC8C728FEFB747ED035EB5082AA2B"),
+                    (unhex("151911c2d0a216a34b6b62900836900ec"
+                           "9a5501371dc5c78584bf09945be459a"),
+                     "B65A210EAFA1407E91101C0445F4BC83219E4EC82F57C42008E4BBB9D3A261EF")]:
+                self.assertEqualBin(hash_str(hashname, message), unhex(digest))
+
+            # The million-'a' case from the standard, fed a chunk at a
+            # time.
+            self.assertEqualBin(
+                hash_str_iter(hashname, ("a" * 1000 for _ in range(1000))),
+                unhex("C8AAF89429554029E231941A2ACC0AD61FF2A5AC"
+                      "D8FADD25847A3A732B3B02C3"))
+
+    def testHmacSM3(self):
+        # HMAC-SM3 with the keys and messages of the HMAC test cases in
+        # RFC 4231. The values were generated with OpenSSL and
+        # cross-checked against an independent Python implementation.
+
+        def vector(key, message, sm3):
+            self.assertEqualBin(mac_str('hmac_sm3', key, message), unhex(sm3))
+
+        vector(
+            unhex("0b"*20), "Hi There",
+            "51b00d1fb49832bfb01c3ce27848e59f871d9ba938dc563b338ca964755cce70")
+        vector(
+            "Jefe", "what do ya want for nothing?",
+            "2e87f1d16862e6d964b50a5200bf2b10b764faa9680a296a2405f24bec39f882")
+        vector(
+            unhex("aa"*20), unhex('dd'*50),
+            "dd9421e1c725bdf52ec1aa34edadb3c97f5951a83a2fa93f73a7902bc1dcc777")
+        vector(
+            unhex("0102030405060708090a0b0c0d0e0f10111213141516171819"),
+            unhex("cd"*50),
+            "b57c79be03472aeb8cada581dea332cb2ba83d19cb1b052dd07194def75fb8cd")
+        vector(
+            unhex("aa"*80),
+            "Test Using Larger Than Block-Size Key - Hash Key First",
+            "c794651f5455f80546855f744ff50146d5286e1cb677d5088c059cd8b03bb9ce")
+        vector(
+            unhex("aa"*131),
+            "Test Using Larger Than Block-Size Key - Hash Key First",
+            "b4fd844e13342002f0b2e0690ea7741f1497d993a70494cea601e657bedf67a0")
+        vector(
+            unhex("aa"*80),
+            "Test Using Larger Than Block-Size Key and "
+            "Larger Than One Block-Size Data",
+            "0888924905d64874be20dc784b57f2cf9ea375905339075c5af90418b4bf8705")
+        vector(
+            unhex("aa"*131),
+            "This is a test using a larger than block-size key and a "
+            "larger than one block-size data. The key needs to be hashed "
+            "before being used by the HMAC algorithm.",
+            "429af10dfefea8126050373b72491473e56ed1a4e91074e03ed7962626b5637e")
+
+    def testSM4CTR(self):
+        # SM4 in CTR mode, as used by the SSH cipher "sm4-ctr". The
+        # values were generated with 'openssl enc -sm4-ctr' and
+        # cross-checked against an independent Python implementation.
+        # The first IV is about to wrap round.
+
+        def vector(key, iv, plaintext, ciphertext):
+            c = ssh_cipher_new('sm4_ctr')
+            ssh_cipher_setkey(c, key)
+            ssh_cipher_setiv(c, iv)
+            self.assertEqualBin(ssh_cipher_encrypt(c, plaintext), ciphertext)
+            ssh_cipher_setiv(c, iv)
+            self.assertEqualBin(ssh_cipher_decrypt(c, ciphertext), plaintext)
+
+        plaintext = bytes(bytearray(range(96)))
+        key = unhex("0123456789abcdeffedcba9876543210")
+
+        vector(key, unhex("fffffffffffffffffffffffffffffffe"), plaintext, unhex('''
+            661316B2CD2D2589977512F08F82F6577800BD6D1D6672F09EE25FD541877EEF
+            0656D6482DE404EBBF7C193B77F98C057E6869C30B168B270AA2956DA4D5A6D3
+            F3522E470AD00E6A072C6422036A0F82F1744006DF5BB105C3A4FD4E6C9C1EBE'''))
+
+        vector(key, unhex("00000000000000000000000000000000"), plaintext, unhex('''
+            2676F6680DC424CB9F5C391B57D9AC255E4849E32B36AB072A82B54D84F586F3
+            93324E276AB06E0A674C0442630A6FE291142066BF3BD165A3C49D2E0CFC7EDE
+            DA6459E7B881620AD485FA41344ADA75E1E54C0CCF2C016D127608A520728219'''))
+
+        vector(key, unhex("00000000000000000000000000000001"), plaintext, unhex('''
+            4E5859F33B26BB173A92A55D94E596E3A3027E175A805E3A577C3472533A5FD2
+            81043076AF2BC175B3D48D3E1CEC6ECEAA142997C8F1127AA4F58A31443AAA05
+            F1F55C1CDF3C117D026618B530629209DB2A0DF1D74E7A8448C72AF91389DEDB'''))
+
+        vector(key, unhex("0ab306823035661bb8dba21cc2535231"), plaintext, unhex('''
+            CEC87119FC218766FBC06E07ED111618DF1F7D623306EA548C53997406B8C5E3
+            33789719CED4B96B2D43197DB26E26D422951F591D532D4CC20C227C91CFAEE8
+            39C4557B4D36F0AA40E354650108520643597EE11F41F22A988BF6D9245F8F1A'''))
+
+        vector(unhex("f7cc9bbf1063efdf348c2c6d7101b7d4"),
+               unhex("745138f8a7696206432d1ef880e8ce5d"),
+               plaintext[:16],
+               unhex("D6AA2DE038DF7287F2EE38E10D511834"))
+
+        vector(unhex("f7cc9bbf1063efdf348c2c6d7101b7d4"),
+               unhex("745138f8a7696206432d1ef880e8ce5d"),
+               plaintext[:48],
+               unhex('''
+                D6AA2DE038DF7287F2EE38E10D5118342FCD0C26D2E8EB85B3CDE799074A81
+                E9D613844F8DC9225B13DC04DCDED1BC79'''))
 
 if __name__ == "__main__":
     # Run the tests, suppressing automatic sys.exit and collecting the

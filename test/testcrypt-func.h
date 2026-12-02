@@ -378,6 +378,10 @@ FUNC(void, ecdh_key_getpublic, ARG(val_ecdh, key),
      ARG(out_val_string_binarysink, pub))
 FUNC_WRAPPED(opt_val_string, ecdh_key_getkey, ARG(val_ecdh, key),
              ARG(val_string_ptrlen, pub))
+/* The SM2 key agreement underlying the "sm2-sm3" kex, with explicit
+ * inputs so that it can be compared against a reference */
+FUNC_WRAPPED(opt_val_string, sm2_kap, ARG(val_mpint, own_priv),
+             ARG(val_string_ptrlen, peer_point), ARG(boolean, server))
 
 /*
  * NTRU and its subroutines.
@@ -545,6 +549,7 @@ FUNC_WRAPPED(val_key, rsa_generate, ARG(uint, bits), ARG(boolean, strong),
 FUNC_WRAPPED(val_key, dsa_generate, ARG(uint, bits), ARG(val_pgc, pgc))
 FUNC_WRAPPED(opt_val_key, ecdsa_generate, ARG(uint, bits))
 FUNC_WRAPPED(opt_val_key, eddsa_generate, ARG(uint, bits))
+FUNC_WRAPPED(opt_val_key, sm2_generate, ARG(uint, bits))
 FUNC(val_rsa, rsa1_generate, ARG(uint, bits), ARG(boolean, strong),
      ARG(val_pgc, pgc))
 FUNC(val_pgc, primegen_new_context, ARG(primegenpolicy, policy))
