@@ -18,6 +18,7 @@ add_sources_from_current_dir(crypto
   dsa.c
   ecc-arithmetic.c
   ecc-ssh.c
+  ecc-sm2.c
   hash_simple.c
   hmac.c
   kex-hybrid.c
