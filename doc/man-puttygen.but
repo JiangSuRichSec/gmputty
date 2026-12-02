@@ -69,13 +69,16 @@ the standard SSH-1 format.
 \dt \cw{\-t} \e{keytype}
 
 \dd Specify a type of key to generate. The acceptable values here are
-\c{rsa}, \c{dsa}, \c{ecdsa}, \c{eddsa}, \c{ed25519}, and \c{ed448}
-(to generate SSH-2 keys), and \c{rsa1} (to generate SSH-1 keys).
+\c{rsa}, \c{dsa}, \c{ecdsa}, \c{eddsa}, \c{ed25519}, \c{ed448}, and
+\c{sm2} (to generate SSH-2 keys), and \c{rsa1} (to generate SSH-1
+keys). \c{sm2} generates a key for the Chinese GM (ShangMi) SM2
+algorithm; these keys always have 256 bits.
 
 \dt \cw{\-b} \e{bits}
 
 \dd Specify the size of the key to generate, in bits. Default for
-\c{rsa} and \c{dsa} keys is 2048.
+\c{rsa} and \c{dsa} keys is 2048. For \c{sm2} keys, only 256 is
+accepted.
 
 \dt \cw{\-\-primes} \e{method}
 

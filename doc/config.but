@@ -2407,6 +2407,11 @@ cipher selection (see \k{config-ssh-encryption}).
 
 PuTTY currently supports the following key exchange methods:
 
+\b \q{SM2 key exchange (GM)}: key exchange using the SM2 elliptic
+curve, with SM3 as the exchange hash (the SSH algorithm name is
+\q{sm2-sm3}). This is one of the Chinese \q{GM} (ShangMi) algorithms;
+see \k{config-ssh-gm}.
+
 \b \q{NTRU Prime / Curve25519 hybrid}: \q{\i{Streamlined NTRU Prime}}
 is a lattice-based algorithm intended to resist \i{quantum attacks}.
 In this key exchange method, it is run in parallel with a conventional
@@ -2603,6 +2608,10 @@ Configuration is similar to cipher selection (see
 \k{config-ssh-encryption}).
 
 PuTTY currently supports the following host key types:
+
+\b \q{SM2 (GM)}: signatures using the SM2 elliptic curve and SM3 hash,
+one of the Chinese \q{GM} (ShangMi) algorithms; see
+\k{config-ssh-gm}.
 
 \b \q{\i{Ed25519}}: \I{EdDSA}Edwards-curve DSA using a twisted Edwards
 curve with modulus \cw{2^255-19}.
@@ -2860,6 +2869,9 @@ use that.
 
 PuTTY currently supports the following algorithms:
 
+\b \i{SM4} - 128-bit CTR (SSH-2 only), a Chinese \q{GM} (ShangMi)
+algorithm; see \k{config-ssh-gm}
+
 \b \i{ChaCha20-Poly1305}, a combined cipher and \i{MAC} (SSH-2 only)
 
 \b \i{AES} (Rijndael) - 256, 192, or 128-bit SDCTR or CBC, or
@@ -2900,6 +2912,48 @@ PuTTY can use single-DES to interoperate with
 these servers if you enable the \q{Enable legacy use of single-DES in
 SSH-2} option; by default this is disabled and PuTTY will stick to
 recommended ciphers.
+
+\S{config-ssh-gm} GM (ShangMi) algorithms
+
+PuTTY also supports the Chinese national \q{GM} (ShangMi, 国密)
+cryptographic algorithms, as used for example by the OpenSSH shipped
+with \I{openEuler}openEuler:
+
+\b \q{SM2 key exchange (GM)}, the SSH algorithm \q{sm2-sm3}: an
+elliptic-curve key exchange on the SM2 curve, using the SM2 key
+agreement scheme and the SM3 hash.
+
+\b \q{SM2 (GM)} host keys, the SSH algorithm \q{sm2}: SM2 signatures
+with the SM3 hash.
+
+\b \q{SM4 (SSH-2 only)}, the SSH algorithm \q{sm4-ctr}: the SM4
+block cipher in CTR mode. It is always paired with the \q{hmac-sm3}
+\i{MAC}, which PuTTY prefers to all other MACs whenever the server
+offers it (the MAC order is not configurable).
+
+These appear in the \q{Key exchange algorithm}, \q{Host key type} and
+\q{Encryption algorithm} preference lists like any other algorithm,
+and by default they are at the top of all three lists. So if the
+server offers any of them, PuTTY will use it in preference to the
+non-GM algorithms; if the server does not offer them, nothing changes.
+To prefer the non-GM algorithms instead, drag the GM entries below
+them in the lists (or below the \q{warn below here} line, to be warned
+before using them at all).
+
+SM2 keys can be generated with \q{puttygen -t sm2} (or, in the
+\i{PuTTYgen} graphical interface on Windows, by selecting the SM2 key
+type), and PuTTYgen and the \i{Pageant} agent can import and export
+them in the OpenSSH format used by openEuler's \q{ssh-keygen}.
+
+\b Note: some versions of openEuler's \q{sshd} fail to complete a key
+re-exchange (see \k{config-ssh-kex-rekey}) when \q{sm2-sm3} was
+negotiated, and drop the connection at that point. If you are
+connecting to such a server, either raise \q{Max minutes before rekey}
+and \q{Max data before rekey} to more than the length of your
+sessions, or move \q{SM2 key exchange (GM)} below the other key
+exchange methods (the SM4 cipher and SM2 host key can still be used).
+The server can be fixed by applying
+\cw{contrib/openeuler-sshd-sm2-rekey-fix.patch} to its source.
 
 \H{config-ssh-auth} The Auth panel
 

@@ -1,0 +1,58 @@
+openEuler 24.03-LTS openssh (9.3p2, feature-add-SMx-support.patch): fix
+"unknown kex type" failure on sm2-sm3 key re-exchange
+=====================================================================
+
+Symptom
+-------
+An SSH session that negotiated the GM key exchange "sm2-sm3" with
+openEuler's sshd is dropped at the first key re-exchange (by default
+after the server's RekeyLimit is reached, or earlier if the client
+rekeys sooner). The server logs
+
+    kex_input_kexinit: unknown kex type 10
+    ssh_dispatch_run_fatal: ... unexpected internal error
+
+and the client sees the connection closed by the remote host. The
+initial key exchange and authentication work fine, and so do
+re-exchanges with any other key exchange method.
+
+Cause
+-----
+The SMx patch registers the server-side handler for the new kex type
+in do_ssh2_kex() (sshd.c):
+
+    kex->kex[KEX_SM2_SM3] = kex_gen_server;
+
+but do_ssh2_kex() only runs in the unprivileged pre-authentication
+child. Once the user is authenticated, the privileged monitor process
+receives the child's key exchange state over the privsep socket and
+rebuilds its struct kex from scratch (kex_from_blob() calls kex_new(),
+so the handler table is empty), then re-registers the handlers by hand
+in monitor_apply_keystate() (monitor.c) - and that list was never
+extended with KEX_SM2_SM3. The session continues in a process derived
+from the monitor, so kex->kex[KEX_SM2_SM3] is NULL when the client
+sends its next KEXINIT, and kex_input_kexinit() reports "unknown kex
+type 10".
+
+Fix
+---
+Register the handler in monitor_apply_keystate() as well. Verified by
+building openEuler 24.03-LTS's openssh with its full patch stack: an
+openEuler ssh client uploading 300 KB with RekeyLimit=16k is
+disconnected by the unmodified build after the first re-exchange, and
+completes 12 re-exchanges with the patch below.
+
+The same applies to every branch carrying the SMx patch (9.6p1 in
+openEuler 24.03-LTS-SP1 and later): the hunk applies at the analogous
+place in monitor.c.
+
+--- a/monitor.c
++++ b/monitor.c
+@@ -1870,6 +1870,7 @@
+ 	kex->kex[KEX_DH_GEX_SHA256] = kexgex_server;
+ # ifdef OPENSSL_HAS_ECC
+ 	kex->kex[KEX_ECDH_SHA2] = kex_gen_server;
++	kex->kex[KEX_SM2_SM3] = kex_gen_server;
+ # endif
+ # ifdef GSSAPI
+ 	if (options.gss_keyex) {
