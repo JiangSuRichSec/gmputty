@@ -562,7 +562,7 @@ static INT_PTR CALLBACK AboutProc(HWND hwnd, UINT msg,
     return 0;
 }
 
-typedef enum {RSA, DSA, ECDSA, EDDSA} keytype;
+typedef enum {RSA, DSA, ECDSA, EDDSA, SM2} keytype;
 
 /*
  * Thread to generate a key.
@@ -599,6 +599,8 @@ static DWORD WINAPI generate_key_thread(void *param)
         ecdsa_generate(params->eckey, params->curve_bits);
     else if (params->keytype == EDDSA)
         eddsa_generate(params->edkey, params->curve_bits);
+    else if (params->keytype == SM2)
+        sm2_generate(params->eckey);
     else
         rsa_generate(params->key, params->key_bits, params->rsa_strong,
                      pgc, &prog.rec);
@@ -689,7 +691,7 @@ enum {
     IDC_SAVESTATIC, IDC_SAVE, IDC_SAVEPUB,
     IDC_BOX_PARAMS,
     IDC_TYPESTATIC, IDC_KEYSSH1, IDC_KEYSSH2RSA, IDC_KEYSSH2DSA,
-    IDC_KEYSSH2ECDSA, IDC_KEYSSH2EDDSA,
+    IDC_KEYSSH2ECDSA, IDC_KEYSSH2EDDSA, IDC_KEYSSH2SM2,
     IDC_PRIMEGEN_PROB, IDC_PRIMEGEN_MAURER_SIMPLE, IDC_PRIMEGEN_MAURER_COMPLEX,
     IDC_RSA_STRONG,
     IDC_FPTYPE_SHA256, IDC_FPTYPE_MD5,
@@ -961,6 +963,9 @@ void ui_update_key_type_ctrls(HWND hwnd)
         which = ECCURVE;
     } else if (IsDlgButtonChecked(hwnd, IDC_KEYSSH2EDDSA)) {
         which = EDCURVE;
+    } else if (IsDlgButtonChecked(hwnd, IDC_KEYSSH2SM2)) {
+        /* SM2 has a fixed curve and key size */
+        which = NOTHING;
     } else {
         /* Currently not used since Ed25519 stopped being the only
          * thing in its class, but I'll keep it here in case it comes
@@ -975,8 +980,8 @@ void ui_update_key_type_ctrls(HWND hwnd)
 }
 void ui_set_key_type(HWND hwnd, struct MainDlgState *state, int button)
 {
-    CheckRadioButton(hwnd, IDC_KEYSSH1, IDC_KEYSSH2EDDSA, button);
-    CheckMenuRadioItem(state->keymenu, IDC_KEYSSH1, IDC_KEYSSH2EDDSA,
+    CheckRadioButton(hwnd, IDC_KEYSSH1, IDC_KEYSSH2SM2, button);
+    CheckMenuRadioItem(state->keymenu, IDC_KEYSSH1, IDC_KEYSSH2SM2,
                        button, MF_BYCOMMAND);
     ui_update_key_type_ctrls(hwnd);
 }
@@ -1533,6 +1538,7 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
             AppendMenu(menu1, MF_ENABLED, IDC_KEYSSH2DSA, "SSH-2 &DSA key");
             AppendMenu(menu1, MF_ENABLED, IDC_KEYSSH2ECDSA, "SSH-2 &ECDSA key");
             AppendMenu(menu1, MF_ENABLED, IDC_KEYSSH2EDDSA, "SSH-2 EdD&SA key");
+            AppendMenu(menu1, MF_ENABLED, IDC_KEYSSH2SM2, "SSH-2 SM&2 key (GM)");
             AppendMenu(menu1, MF_SEPARATOR, 0, 0);
             AppendMenu(menu1, MF_ENABLED, IDC_PRIMEGEN_PROB,
                        "Use probable primes (fast)");
@@ -1641,11 +1647,12 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                        "&Save private key", IDC_SAVE);
             endbox(&cp);
             beginbox(&cp, "Parameters", IDC_BOX_PARAMS);
-            radioline(&cp, "Type of key to generate:", IDC_TYPESTATIC, 5,
+            radioline(&cp, "Type of key to generate:", IDC_TYPESTATIC, 3,
                       "&RSA", IDC_KEYSSH2RSA,
                       "&DSA", IDC_KEYSSH2DSA,
                       "&ECDSA", IDC_KEYSSH2ECDSA,
                       "EdD&SA", IDC_KEYSSH2EDDSA,
+                      "SM&2 (GM)", IDC_KEYSSH2SM2,
                       "SSH-&1 (RSA)", IDC_KEYSSH1,
                       NULL);
             cp2 = cp;
@@ -1896,6 +1903,9 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                     assert(curveindex >= 0);
                     assert(curveindex < n_ec_ed_curve_lengths);
                     state->curve_bits = ec_ed_curve_lengths[curveindex];
+                } else if (IsDlgButtonChecked(hwnd, IDC_KEYSSH2SM2)) {
+                    state->keytype = SM2;
+                    state->curve_bits = 256;
                 } else {
                     /* Somehow, no button was checked */
                     break;
@@ -1928,7 +1938,8 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
 
                 if (state->keytype == RSA || state->keytype == DSA)
                     raw_entropy_required = (state->key_bits / 2) * 2;
-                else if (state->keytype == ECDSA || state->keytype == EDDSA)
+                else if (state->keytype == ECDSA || state->keytype == EDDSA ||
+                         state->keytype == SM2)
                     raw_entropy_required = (state->curve_bits / 2) * 2;
                 else
                     unreachable("we must have initialised keytype by now");
@@ -2234,6 +2245,8 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                 state->ssh2key.key = &state->eckey.sshk;
             } else if (state->keytype == EDDSA) {
                 state->ssh2key.key = &state->edkey.sshk;
+            } else if (state->keytype == SM2) {
+                state->ssh2key.key = &state->eckey.sshk;
             } else {
                 state->ssh2key.key = &state->key.sshk;
             }
@@ -2257,6 +2270,8 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                 strftime(*state->commentptr, 30, "ecdsa-key-%Y%m%d", &tm);
             else if (state->keytype == EDDSA)
                 strftime(*state->commentptr, 30, "eddsa-key-%Y%m%d", &tm);
+            else if (state->keytype == SM2)
+                strftime(*state->commentptr, 30, "sm2-key-%Y%m%d", &tm);
             else
                 strftime(*state->commentptr, 30, "rsa-key-%Y%m%d", &tm);
         }
@@ -2460,6 +2475,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
             } else if (!strcmp(val, "ed448")) {
                 params->keybutton = IDC_KEYSSH2EDDSA;
                 argbits = 448;
+            } else if (!strcmp(val, "sm2")) {
+                params->keybutton = IDC_KEYSSH2SM2;
+                argbits = 256;
             } else {
                 opt_error("unknown key type '%s'\n", val);
             }
@@ -2603,6 +2621,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
                 opt_error("unsupported EDDSA bit length %d", argbits);
             break;
           }
+          case IDC_KEYSSH2SM2:
+            if (argbits != 256)
+                opt_error("SM2 keys are always 256 bits");
+            break;
         }
     }
 
