@@ -496,6 +496,7 @@ static void cipherlist_handler(dlgcontrol *ctrl, dlgparam *dlg,
         static const struct { const char *s; int c; } ciphers[] = {
             { "ChaCha20 (SSH-2 only)",  CIPHER_CHACHA20 },
             { "AES-GCM (SSH-2 only)",   CIPHER_AESGCM },
+            { "SM4 (SSH-2 only)",       CIPHER_SM4 },
             { "3DES",                   CIPHER_3DES },
             { "Blowfish",               CIPHER_BLOWFISH },
             { "DES",                    CIPHER_DES },
@@ -580,6 +581,7 @@ static void kexlist_handler(dlgcontrol *ctrl, dlgparam *dlg,
             { "NTRU Prime / Curve25519 hybrid kex", KEX_NTRU_HYBRID },
             { "ML-KEM / Curve25519 hybrid kex",     KEX_MLKEM_25519_HYBRID },
             { "ML-KEM / NIST ECDH hybrid kex",      KEX_MLKEM_NIST_HYBRID },
+            { "SM2 key exchange (GM)",             KEX_SM2 },
             { "-- warn below here --",              KEX_WARN }
         };
 
@@ -621,6 +623,7 @@ static void hklist_handler(dlgcontrol *ctrl, dlgparam *dlg,
         static const struct { const char *s; int k; } hks[] = {
             { "Ed25519",               HK_ED25519 },
             { "Ed448",                 HK_ED448 },
+            { "SM2 (GM)",              HK_SM2 },
             { "ECDSA",                 HK_ECDSA },
             { "DSA",                   HK_DSA },
             { "RSA",                   HK_RSA },

@@ -117,6 +117,7 @@ void help(void)
     printf("  -t    specify key type when generating:\n"
            "           eddsa, ecdsa, rsa, dsa, rsa1   use with -b\n"
            "           ed25519, ed448                 special cases of eddsa\n"
+           "           sm2                            SM2 (GM) key, fixed 256 bits\n"
            "  -b    specify number of bits when generating key\n"
            "  -C    change or specify key comment\n"
            "  -P    change key passphrase\n"
@@ -238,7 +239,7 @@ int main(int argc, char **argv)
     Filename *infilename = NULL, *outfilename = NULL;
     LoadedFile *infile_lf = NULL;
     BinarySource *infile_bs = NULL;
-    enum { NOKEYGEN, RSA1, RSA2, DSA, ECDSA, EDDSA } keytype = NOKEYGEN;
+    enum { NOKEYGEN, RSA1, RSA2, DSA, ECDSA, EDDSA, SM2 } keytype = NOKEYGEN;
     char *outfile = NULL, *outfiletmp = NULL;
     enum { PRIVATE, PUBLIC, PUBLICO, FP, OPENSSH_AUTO,
            OPENSSH_NEW, SSHCOM, TEXT, CERTINFO } outtype = PRIVATE;
@@ -571,6 +572,8 @@ int main(int argc, char **argv)
                             keytype = ECDSA, sshver = 2;
                         else if (!strcmp(p, "eddsa"))
                             keytype = EDDSA, sshver = 2;
+                        else if (!strcmp(p, "sm2"))
+                            keytype = SM2, bits = 256, sshver = 2;
                         else if (!strcmp(p, "ed25519"))
                             keytype = EDDSA, bits = 255, sshver = 2;
                         else if (!strcmp(p, "ed448"))
@@ -668,6 +671,9 @@ int main(int argc, char **argv)
           case EDDSA:
             bits = 255;
             break;
+          case SM2:
+            bits = 256;
+            break;
           default:
             bits = DEFAULT_RSADSA_BITS;
             break;
@@ -697,6 +703,12 @@ int main(int argc, char **argv)
             fputc('\n', stderr);
             errs = true;
         }
+    }
+
+    /* SM2 has exactly one curve, so there is nothing to choose. */
+    if (keytype == SM2 && bits != 256) {
+        fprintf(stderr, "puttygen: invalid bits for SM2, choose 256\n");
+        errs = true;
     }
 
     if (keytype == RSA2 || keytype == RSA1 || keytype == DSA) {
@@ -924,6 +936,8 @@ int main(int argc, char **argv)
             strftime(default_comment, 30, "ed25519-key-%Y%m%d", &tm);
         else if (keytype == EDDSA)
             strftime(default_comment, 30, "eddsa-key-%Y%m%d", &tm);
+        else if (keytype == SM2)
+            strftime(default_comment, 30, "sm2-key-%Y%m%d", &tm);
         else
             strftime(default_comment, 30, "rsa-key-%Y%m%d", &tm);
 
@@ -955,6 +969,12 @@ int main(int argc, char **argv)
         } else if (keytype == EDDSA) {
             struct eddsa_key *ek = snew(struct eddsa_key);
             eddsa_generate(ek, bits);
+            ssh2key = snew(ssh2_userkey);
+            ssh2key->key = &ek->sshk;
+            ssh1key = NULL;
+        } else if (keytype == SM2) {
+            struct ecdsa_key *ek = snew(struct ecdsa_key);
+            sm2_generate(ek);
             ssh2key = snew(ssh2_userkey);
             ssh2key->key = &ek->sshk;
             ssh1key = NULL;

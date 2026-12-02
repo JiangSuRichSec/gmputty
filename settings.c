@@ -18,6 +18,7 @@ static const struct keyvalwhere ciphernames[] = {
     { "aes",        CIPHER_AES,             -1, -1 },
     { "chacha20",   CIPHER_CHACHA20,        CIPHER_AES, +1 },
     { "aesgcm",     CIPHER_AESGCM,          CIPHER_CHACHA20, +1 },
+    { "sm4",        CIPHER_SM4,             -1, +1 },
     { "3des",       CIPHER_3DES,            -1, -1 },
     { "WARN",       CIPHER_WARN,            -1, -1 },
     { "des",        CIPHER_DES,             -1, -1 },
@@ -32,6 +33,12 @@ static const struct keyvalwhere kexnames[] = {
     { "ntru-curve25519",    KEX_NTRU_HYBRID, -1, +1 },
     { "mlkem-curve25519",   KEX_MLKEM_25519_HYBRID, KEX_NTRU_HYBRID, +1 },
     { "mlkem-nist",         KEX_MLKEM_NIST_HYBRID, KEX_MLKEM_25519_HYBRID, +1 },
+    /* The Chinese national (GM) key exchange comes first of all by default,
+     * so that a server which offers it is connected to using the GM
+     * suite. Note that entries with vrel == -1 and where > 0 are
+     * prepended in table order, so the last such entry in this table is
+     * the one that ends up at the top of the list. */
+    { "sm2-sm3",            KEX_SM2,        -1, +1 },
     { "ecdh",               KEX_ECDH,       -1, +1 },
     /* This name is misleading: it covers both SHA-256 and SHA-1 variants */
     { "dh-gex-sha1",        KEX_DHGEX,      -1, -1 },
@@ -55,6 +62,9 @@ static const struct keyvalwhere kexnames[] = {
 static const struct keyvalwhere hknames[] = {
     { "ed25519",    HK_ED25519,             -1, +1 },
     { "ed448",      HK_ED448,               -1, +1 },
+    /* Last "prepend" entry in the table, hence first in the default list:
+     * see the comment in kexnames above. */
+    { "sm2",        HK_SM2,                 -1, +1 },
     { "ecdsa",      HK_ECDSA,               -1, -1 },
     { "dsa",        HK_DSA,                 -1, -1 },
     { "rsa",        HK_RSA,                 -1, -1 },

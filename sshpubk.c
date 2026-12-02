@@ -558,6 +558,7 @@ const ssh_keyalg *const all_keyalgs[] = {
     &ssh_ecdsa_nistp256,
     &ssh_ecdsa_nistp384,
     &ssh_ecdsa_nistp521,
+    &ssh_sm2,
     &ssh_ecdsa_ed25519,
     &ssh_ecdsa_ed448,
     &opensshcert_ssh_dsa,

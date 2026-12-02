@@ -364,6 +364,7 @@ enum {
     KEX_NTRU_HYBRID,
     KEX_MLKEM_25519_HYBRID,
     KEX_MLKEM_NIST_HYBRID,
+    KEX_SM2,
     KEX_MAX
 };
 
@@ -377,6 +378,7 @@ enum {
     HK_ECDSA,
     HK_ED25519,
     HK_ED448,
+    HK_SM2,
     HK_MAX
 };
 
@@ -392,6 +394,7 @@ enum {
     CIPHER_ARCFOUR,
     CIPHER_CHACHA20,
     CIPHER_AESGCM,
+    CIPHER_SM4,
     CIPHER_MAX                         /* no. ciphers (inc warn) */
 };
 

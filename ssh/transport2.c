@@ -20,7 +20,7 @@ const struct ssh_signkey_with_user_pref_id ssh2_hostkey_algs[] = {
 };
 
 const static ssh2_macalg *const macs[] = {
-    &ssh_hmac_sha256, &ssh_hmac_sha512,
+    &ssh_hmac_sm3, &ssh_hmac_sha256, &ssh_hmac_sha512,
     &ssh_hmac_sha1, &ssh_hmac_sha1_96, &ssh_hmac_md5
 };
 const static ssh2_macalg *const buggymacs[] = {
@@ -572,6 +572,10 @@ static void ssh2_write_kexinit_lists(
             preferred_kex[n_preferred_kex++] =
                 &ssh_ecdh_kex;
             break;
+          case KEX_SM2:
+            preferred_kex[n_preferred_kex++] =
+                &ssh_sm2_kex;
+            break;
           case KEX_NTRU_HYBRID:
             preferred_kex[n_preferred_kex++] =
                 &ssh_ntru_hybrid_kex;
@@ -635,6 +639,9 @@ static void ssh2_write_kexinit_lists(
             break;
           case CIPHER_AESGCM:
             preferred_ciphers[n_preferred_ciphers++] = &ssh2_aesgcm;
+            break;
+          case CIPHER_SM4:
+            preferred_ciphers[n_preferred_ciphers++] = &ssh2_sm4;
             break;
           case CIPHER_WARN:
             /* Flag for later. Don't bother if it's the last in

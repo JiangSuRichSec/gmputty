@@ -7,4 +7,5 @@ add_sources_from_current_dir(keygen
   prime.c
   primecandidate.c
   rsa.c
+  sm2.c
   smallprimes.c)
