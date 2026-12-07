@@ -114,9 +114,23 @@ Windows 目标可用 `cmake/toolchain-mingw.cmake` 交叉编译（已验证全�
 2. **SM4 的 S 盒查表不是常数时间**（与 OpenSSL / GmSSL 的实现相同）；SM3、SM2 的实现
    使用 PuTTY 原有的常数时间大数运算。
 3. Windows 版本只做了交叉编译验证，未在真实 Windows 上运行图形界面。
-4. 性能（Release 构建，PuTTY ↔ uppity 本机回环，64 MiB 下载）：`sm4-ctr + hmac-sm3`
-   约 37 MB/s，作为对比 AES-256-CTR(AES-NI) + hmac-sha2-256 约 104 MB/s；瓶颈主要是
-   没有硬件加速的 SM3 HMAC，而不是 SM4。
+4. 只支持 PuTTY 自己的 PPK 格式和 OpenSSH 私钥格式：OpenSSL / 铜锁生成的 PEM
+   （`EC PRIVATE KEY`、PKCS#8 `PRIVATE KEY`）格式的 SM2 私钥不能直接导入，需要先用
+   openEuler 的 `ssh-keygen` 转成 OpenSSH 格式。
+5. 性能：密码原语都是直译标准的可移植 C 实现，没有针对 SM 算法的硬件加速可用。
+   单项实测（Release 构建，x86-64，与同一构建里的常规算法对比）：
+
+   | 原语 | 本实现 | 同一构建中的常规算法 |
+   |---|---|---|
+   | SM4-CTR | 90 MB/s | AES-256-CTR（AES-NI）3.5 GB/s |
+   | SM3 | 155 MB/s | SHA-256（SHA-NI）1.8 GB/s |
+   | HMAC-SM3 | 132–155 MB/s | HMAC-SHA-256 1.1–1.7 GB/s |
+   | SM2 签名 / 验签 | 1.7 ms / 3.1 ms | P-256 1.6 ms / 3.1 ms（同一套大数运算） |
+   | `sm2-sm3` 每端 | 生成密钥对 3.1 ms + 协商 5.1 ms | ECDH P-256 3.1 ms + 1.6 ms |
+
+   整体吞吐（PuTTY ↔ uppity 本机回环，64 MiB 下载）`sm4-ctr + hmac-sm3` 约 37 MB/s，
+   AES-256-CTR + hmac-sha2-256 约 104 MB/s。国密套件的瓶颈是 SM4-CTR，其次是
+   SM3；SM2 的开销与 P-256 相当，对 SSH 来说可以忽略。
 
 ## 6. 代码结构
 
