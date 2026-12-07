@@ -49,6 +49,14 @@ puttygen sm2_key.ppk -O private-openssh -o sm2_key_openssh
 puttygen sm2_key_openssh -o sm2_key.ppk
 ```
 
+脚本中不交互地生成无口令密钥：`--new-passphrase` 指向一个只含换行符的文件
+（`puttygen` 的 `-P` 是“修改已有密钥的口令”，不能用来指定新密钥的口令）：
+
+```sh
+printf '\n' > /tmp/empty-pass
+puttygen -q -t sm2 --new-passphrase /tmp/empty-pass -o sm2_key.ppk
+```
+
 Windows 版 PuTTYgen 图形界面的 *Type of key to generate* 中新增了
 `SM2 (GM)`。Pageant 可以加载 SM2 密钥并代为签名（已验证 plink 通过 Pageant
 完成国密公钥认证）。
@@ -85,13 +93,32 @@ Windows 目标可用 `cmake/toolchain-mingw.cmake` 交叉编译（已验证全�
 | `crypt.testSM2` | GB/T 32918.2-2016 签名算例、确定性签名逐字节比对、OpenSSL 签名互验、非法 DER / 非法公钥 / 非法私钥拒绝、PPK 与 OpenSSH 私钥格式 |
 | `crypt.testSM2Kex` | 密钥协商已知答案（客户端/服务端两种角色）、非法对端点拒绝、临时密钥对生成的确定性检查 |
 
-互通验证情况（openEuler 24.03 LTS 容器，`openssh-server-9.3p2-11.oe2403`）：
+互通与稳健性验证情况（服务器为 openEuler 24.03 LTS 容器，`openssh-server-9.3p2-11.oe2403`，
+按第 5 节第 1 条打补丁后构建）：
 
-- plink ↔ sshd：国密-only 与“默认 + 国密”两种服务器配置下的口令认证、SM2 公钥
-  认证、64 MiB 下载 / 20 MiB pscp 上传的数据完整性；
+- plink / pscp ↔ sshd：国密-only 与“默认 + 国密”两种服务器配置下的口令认证、SM2 公钥
+  认证和数据完整性；把客户端的重协商间隔调到 128 KiB 后，16 MiB 下载途中约 60 次、
+  pscp 上传途中 113 次 `sm2-sm3` 重协商，数据校验一致（Release 构建与下文的消毒器
+  构建各测一遍）；默认的 1G 阈值下，1.1 GB 下载在阈值处重协商 1 次，数据一致；
 - openEuler `ssh` ↔ PuTTY `uppity`（作为服务端）：SM2 主机密钥签名、服务端密钥协商、
   用户 SM2 签名验证，单连接内 28 次 `sm2-sm3` 重协商；
-- Pageant 代签、PuTTY 格式导出被 openEuler `ssh-keygen` 接受。
+- Pageant 代签、PuTTY 格式导出被 openEuler `ssh-keygen` 接受；
+- 带 AddressSanitizer + UndefinedBehaviorSanitizer 构建的 `testcrypt`、`plink`、`pscp`、
+  `uppity`：单元测试和上述会话都没有报告；
+- 没有做的：模糊测试、第三方密码学评审、真实 Windows 上的运行。
+
+测试时注意：PuTTY 自带的测试服务器 `uppity` 作为服务端有几个与国密无关的问题，未改动的
+PuTTY 0.85 用标准算法（Curve25519 + AES-256-CTR）就能复现，本分支上的出现频率与它
+相近：
+
+- 客户端下载过程中重协商时会挂住（重协商间隔设为 128 KiB 时必现）；
+- 大文件下载偶发停滞（64 MiB 下载约 2–5%）；
+- 命令输出完后偶发上报退出状态 127（实测 9%–15%；`unix/pty.c` 的 `pty_exitcode()`
+  在子进程已结束但退出类型尚未判定时返回 127）。
+
+同样的测试对 OpenSSH 都正常（含对 openEuler sshd 连续 30 次 64 MiB 国密下载，数据与
+退出状态全部正确），所以涉及下载方向的测试要对着真实 sshd 做，uppity 的退出状态也
+不能作为判据。
 
 ## 5. 已知限制与注意事项
 
@@ -106,31 +133,38 @@ Windows 目标可用 `cmake/toolchain-mingw.cmake` 交叉编译（已验证全�
    [`contrib/openeuler-sshd-sm2-rekey-fix.patch`](contrib/openeuler-sshd-sm2-rekey-fix.patch)。
    在服务器打补丁之前的规避办法：
    - 把 PuTTY 的 *Max minutes before rekey* / *Max data before rekey* 调大到覆盖整个
-     会话（会话文件中的 `RekeyTime` / `RekeyData`），例如 `RekeyTime=0`（仅按数据量
+     会话（会话文件中的 `RekeyTime` / `RekeyBytes`），例如 `RekeyTime=0`（仅按数据量
      重协商）并保持默认 1G 上限——注意会话超过 1 GB 数据时仍会触发；
    - 或把 `SM2 key exchange (GM)` 在密钥交换列表里拖到其他算法之下，仅使用
      `sm4-ctr` / `hmac-sm3` / SM2 主机密钥（重协商改走标准密钥交换即可正常）。
    openEuler 的 `ssh` 客户端不受影响（处理函数在同一进程内注册）。
-2. **SM4 的 S 盒查表不是常数时间**（与 OpenSSL / GmSSL 的实现相同）；SM3、SM2 的实现
+2. **SM4 的 S 盒查表不是常数时间**（OpenSSL 3.0 的通用实现同样查表）；SM3、SM2 的实现
    使用 PuTTY 原有的常数时间大数运算。
 3. Windows 版本只做了交叉编译验证，未在真实 Windows 上运行图形界面。
 4. 只支持 PuTTY 自己的 PPK 格式和 OpenSSH 私钥格式：OpenSSL / 铜锁生成的 PEM
    （`EC PRIVATE KEY`、PKCS#8 `PRIVATE KEY`）格式的 SM2 私钥不能直接导入，需要先用
    openEuler 的 `ssh-keygen` 转成 OpenSSH 格式。
-5. 性能：密码原语都是直译标准的可移植 C 实现，没有针对 SM 算法的硬件加速可用。
-   单项实测（Release 构建，x86-64，与同一构建里的常规算法对比）：
+5. 性能：密码原语都是直译标准的可移植 C 实现，没有针对 SM 算法的硬件加速。单项实测
+   （Release 构建，x86-64；测试机与其他任务共用，绝对数值有两成上下的波动，同一轮内
+   与常规算法的倍数关系是稳定的）：
 
-   | 原语 | 本实现 | 同一构建中的常规算法 |
-   |---|---|---|
-   | SM4-CTR | 90 MB/s | AES-256-CTR（AES-NI）3.5 GB/s |
-   | SM3 | 155 MB/s | SHA-256（SHA-NI）1.8 GB/s |
-   | HMAC-SM3 | 132–155 MB/s | HMAC-SHA-256 1.1–1.7 GB/s |
-   | SM2 签名 / 验签 | 1.7 ms / 3.1 ms | P-256 1.6 ms / 3.1 ms（同一套大数运算） |
-   | `sm2-sm3` 每端 | 生成密钥对 3.1 ms + 协商 5.1 ms | ECDH P-256 3.1 ms + 1.6 ms |
+   | 原语 | 本实现 | 同一构建中的常规算法 | 相差 |
+   |---|---|---|---|
+   | SM4-CTR | 73–90 MB/s | AES-256-CTR（AES-NI）3.2–3.6 GB/s | 约 45 倍 |
+   | SM3 | 107–155 MB/s | SHA-256（SHA-NI）1.4–1.8 GB/s | 约 12 倍 |
+   | HMAC-SM3 | 103–155 MB/s | HMAC-SHA-256 0.9–1.7 GB/s | 约 10 倍 |
+   | SM2 签名 / 验签 | 1.7–2.4 ms / 3.1–4.5 ms | P-256 1.6–2.4 ms / 3.1–5.3 ms（同一套大数运算） | 相当 |
+   | `sm2-sm3` 每端 | 生成密钥对 3.1–4.0 ms + 协商 5.1–6.8 ms | ECDH P-256 3.1–4.2 ms + 1.6–2.3 ms | 协商约 3 倍 |
 
-   整体吞吐（PuTTY ↔ uppity 本机回环，64 MiB 下载）`sm4-ctr + hmac-sm3` 约 37 MB/s，
-   AES-256-CTR + hmac-sha2-256 约 104 MB/s。国密套件的瓶颈是 SM4-CTR，其次是
-   SM3；SM2 的开销与 P-256 相当，对 SSH 来说可以忽略。
+   同一台机器上的参照：OpenSSL 3.0.13 的 SM4-CTR 约 109 MB/s、SM3 约 200 MB/s；
+   GmSSL 3.2.0 的通用（纯 C）构建 SM4-CTR 约 136–146 MB/s、SM3 约 200 MB/s、
+   HMAC-SM3 约 227–258 MB/s，而开启它的 AVX2 / AES-NI 实现后 SM4-CTR 只有 86–98 MB/s、
+   SSE 的 SM3 约 145 MB/s。
+
+   整体吞吐（PuTTY ↔ uppity 本机回环，64 MiB 下载）：国密套件 `sm4-ctr + hmac-sm3`
+   约 19–37 MB/s，AES-256-CTR + hmac-sha2-256 约 69–134 MB/s，相差约 4 倍。国密套件的
+   瓶颈是 SM4-CTR，其次是 SM3；SM2 的开销与 P-256 相当，只在建立连接和重协商时付出，
+   不影响传输吞吐。
 
 ## 6. 代码结构
 
