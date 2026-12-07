@@ -161,10 +161,26 @@ PuTTY 0.85 用标准算法（Curve25519 + AES-256-CTR）就能复现，本分支
    HMAC-SM3 约 227–258 MB/s，而开启它的 AVX2 / AES-NI 实现后 SM4-CTR 只有 86–98 MB/s、
    SSE 的 SM3 约 145 MB/s。
 
-   整体吞吐（PuTTY ↔ uppity 本机回环，64 MiB 下载）：国密套件 `sm4-ctr + hmac-sm3`
-   约 19–37 MB/s，AES-256-CTR + hmac-sha2-256 约 69–134 MB/s，相差约 4 倍。国密套件的
-   瓶颈是 SM4-CTR，其次是 SM3；SM2 的开销与 P-256 相当，只在建立连接和重协商时付出，
-   不影响传输吞吐。
+   整体吞吐分三种情况（均为 128 MiB 下载到 `/dev/null`，同一台机器）：
+
+   | 场景 | 国密套件 | 标准套件 |
+   |---|---|---|
+   | plink → openEuler sshd（`-A`） | 36–39 MB/s | 165–192 MB/s |
+   | plink / pscp → OpenSSH，默认设置 | 约 6 MB/s | 约 6.5 MB/s |
+   | plink ↔ uppity（本机回环） | 19–37 MB/s | 69–134 MB/s |
+
+   标准套件指 NTRU Prime / Curve25519 混合密钥交换 + AES-256-CTR + hmac-sha2-256。
+   第一行是国密实现自身的水平：约 300 Mbps，瓶颈是客户端的 SM4-CTR，其次是 SM3；
+   SM2 的开销与 P-256 相当，只在建立连接和重协商时付出，不影响传输吞吐。
+
+   第二行是 PuTTY 上游的问题，与国密无关：命令行工具（plink、pscp、psftp）默认使用
+   "simple mode"，通告 2 GB 的通道窗口，OpenSSH 服务器为此在每次读数据时都要整理
+   一个很大的缓冲区（`sshbuf_maybe_pack()`），CPU 花在内存搬移上，未改动的 PuTTY
+   0.85 也一样慢。plink 加 `-A`（请求 agent 转发会关闭 simple mode）可以避开，所以
+   第一行是用 `-A` 测的；pscp 没有这样的开关。在未改动的上游代码里把
+   `ssh.h` 的 `OUR_V2_BIGWIN` 从 2 GB 改成 1 MiB / 4 MiB / 16 MiB，plink 对同一台
+   OpenSSH 的下载速度从 6.4 MB/s 变为 202 / 125 / 27 MB/s（只在本机回环上验证，
+   固定的小窗口在高带宽时延积的线路上是否吃亏没有测）。
 
 ## 6. 代码结构
 
